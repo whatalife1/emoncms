@@ -60,17 +60,24 @@ function renderFlowDiagram(byName) {
   
   let svg = `<svg viewBox="0 0 730 ${maxH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%" preserveAspectRatio="xMidYMid meet">`;
 
-  // 0. WEATHER
+  // 0. WEATHER (WEATHER_2LINE_V2: 2 lines + em <tspan> scaling, no clipping)
   let o = L.weather;
   const weatherStr = localStorage.getItem('lhr_weather_v2');
-  let tW = '--', feels = '--', humW = '--', wCode = -1;
+  let tW = '--', feels = '--', humW = '--', wCode = -1, visM = null;
+  let aqi = null, pm25 = null;
   if (weatherStr) {
-    try { 
-      const currentWea = JSON.parse(weatherStr).data.current;
+    try {
+      const parsedW = JSON.parse(weatherStr).data;
+      const currentWea = parsedW.current;
       tW = Math.round(currentWea.temperature_2m);
       feels = Math.round(currentWea.apparent_temperature);
       humW = Math.round(currentWea.relative_humidity_2m);
       wCode = currentWea.weather_code;
+      visM = currentWea.visibility ?? null;
+      if (parsedW.airQuality) {
+        aqi = parsedW.airQuality.us_aqi ?? null;
+        pm25 = parsedW.airQuality.pm2_5 ?? null;
+      }
     } catch(e){}
   }
   const cl = window.currentCloud !== undefined ? window.currentCloud : '--';
@@ -86,14 +93,73 @@ function renderFlowDiagram(byName) {
   else if (wCode >= 80 && wCode <= 82) wIcon = '🌧';
   else if (wCode >= 95) wIcon = '⛈';
 
-  if (o) {
-    const sFs = Math.round(o.fs * 0.78);
-    const mFs = Math.round(o.fs * 0.72);
-    const timeNow = getPktNow().toLocaleTimeString('en-PK', { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase().replace(' ', '');
-    svg += `<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="10" fill="#0f172a" stroke="${o.color}" stroke-width="2"/>`;
-    svg += `<text x="${cx(o)}" y="${o.y+o.ly1}" ${tpProps} font-size="${o.fs}" fill="${o.c1}"><tspan fill="#a1a1aa" font-size="${sFs}">${timeNow}</tspan> <tspan fill="#334155" font-size="${mFs}">|</tspan> ${wIcon} ${tW}°C <tspan fill="#334155" font-size="${mFs}">|</tspan> <tspan fill="#f59e0b" font-size="${sFs}">Feels: ${feels}°C</tspan> <tspan fill="#334155" font-size="${mFs}">|</tspan> <tspan fill="#38bdf8" font-size="${sFs}">Hum: ${humW}%</tspan> <tspan fill="#334155" font-size="${mFs}">|</tspan> <tspan fill="#cbd5e1" font-size="${sFs}">☁ ${cl}%</tspan> <tspan fill="#334155" font-size="${mFs}">|</tspan> <tspan fill="#60a5fa" font-size="${sFs}">🌧 ${rn}%</tspan> <tspan fill="#334155" font-size="${mFs}">|</tspan> <tspan fill="#facc15" font-size="${sFs}">☀️ ${clearSky}%</tspan></text>`;
+  let aqiTxt = 'AQI --', aqiClr = '#a1a1aa';
+  if (aqi != null && !isNaN(aqi)) {
+    const aqiVal = Math.round(aqi);
+    const aqiCat = aqiVal <= 50 ? 'Good'
+      : aqiVal <= 100 ? 'Moderate'
+      : aqiVal <= 150 ? 'Sensitive'
+      : aqiVal <= 200 ? 'Unhealthy'
+      : aqiVal <= 300 ? 'Very Unhealthy'
+      : 'Hazardous';
+    aqiTxt = `AQI ${aqiVal} (${aqiCat})`;
+    if (aqiVal <= 50)       aqiClr = '#4ade80';
+    else if (aqiVal <= 100) aqiClr = '#facc15';
+    else if (aqiVal <= 150) aqiClr = '#fb923c';
+    else if (aqiVal <= 200) aqiClr = '#f87171';
+    else if (aqiVal <= 300) aqiClr = '#c084fc';
+    else                    aqiClr = '#ef4444';
   }
 
+  const isFogCode = (wCode === 45 || wCode === 48);
+  const visKmStr = (visM != null && !isNaN(visM))
+    ? (visM >= 1000 ? `${(visM / 1000).toFixed(1)}km` : `${Math.round(visM)}m`)
+    : '';
+  let airCondTxt = '', airCondClr = '#cbd5e1';
+  if (isFogCode && aqi != null && aqi >= 150) {
+    airCondTxt = `🌫 Smog/Fog${visKmStr ? ' ' + visKmStr : ''}`;
+    airCondClr = '#f87171';
+  } else if (isFogCode || (visM != null && visM < 1500)) {
+    airCondTxt = `🌫 Fog${visKmStr ? ' ' + visKmStr : ''}`;
+    airCondClr = '#e2e8f0';
+  } else if ((aqi != null && aqi >= 150) || (pm25 != null && pm25 >= 55)) {
+    airCondTxt = `💨 Smoke/Smog${visKmStr ? ' ' + visKmStr : ''}`;
+    airCondClr = '#fb923c';
+  } else if (visM != null && visM < 5000) {
+    airCondTxt = `🌫 Haze ${visKmStr}`;
+    airCondClr = '#facc15';
+  } else if (visKmStr) {
+    airCondTxt = `👁 ${visKmStr}`;
+    airCondClr = '#94a3b8';
+  }
+  const pmTxt = (pm25 != null && !isNaN(pm25)) ? `PM2.5: ${Math.round(pm25)}` : '';
+
+  if (o) {
+    const timeNow = getPktNow().toLocaleTimeString('en-PK', { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase().replace(' ', '');
+    const sep = `<tspan fill="#334155" font-size="0.82em">|</tspan>`;
+    const fs1 = o.fs || 21;
+    const fs2 = o.fs2 || 20;
+    const ly1 = o.ly1 || 20;
+    const ly2 = o.ly2 || 47;
+    const maxW = Math.max(100, o.w - 20);
+
+    svg += `<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="10" fill="#0f172a" stroke="${o.color}" stroke-width="2"/>`;
+    svg += `<text x="${cx(o)}" y="${o.y+ly1}" ${tpProps} font-size="${fs1}" fill="${o.c1}" data-maxw="${maxW}">` +
+      `<tspan fill="#a1a1aa" font-size="0.88em">${timeNow}</tspan> ${sep} ` +
+      `${wIcon} ${tW}°C ${sep} ` +
+      `<tspan fill="#f59e0b" font-size="0.88em">Feels: ${feels}°C</tspan> ${sep} ` +
+      `<tspan fill="#38bdf8" font-size="0.88em">Hum: ${humW}%</tspan> ${sep} ` +
+      `<tspan fill="#cbd5e1" font-size="0.88em">☁ ${cl}%</tspan> ${sep} ` +
+      `<tspan fill="#60a5fa" font-size="0.88em">🌧 ${rn}%</tspan> ${sep} ` +
+      `<tspan fill="#facc15" font-size="0.88em">☀️ ${clearSky}%</tspan>` +
+      `</text>`;
+
+    svg += `<text x="${cx(o)}" y="${o.y+ly2}" ${tpProps} font-size="${fs2}" fill="${o.c2 || '#e2e8f0'}" data-maxw="${maxW}">` +
+      `<tspan fill="${aqiClr}" font-size="0.9em">${aqiTxt}</tspan>` +
+      (pmTxt ? ` ${sep} <tspan fill="#cbd5e1" font-size="0.9em">${pmTxt}</tspan>` : '') +
+      (airCondTxt ? ` ${sep} <tspan fill="${airCondClr}" font-size="0.9em">${airCondTxt}</tspan>` : '') +
+      `</text>`;
+  }
   // 1. SOLAR
   o = L.solar;
   const predW = window.currentPredW || 0; 

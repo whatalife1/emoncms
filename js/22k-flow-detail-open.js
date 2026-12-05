@@ -34,7 +34,7 @@
       const extrasBody = modal.querySelector('.fd-extras .fd-extras-body');
       const extrasWrap = modal.querySelector('.fd-extras');
       const extrasHdr = modal.querySelector('.fd-extras .fd-extras-header');
-      if (extrasHdr) extrasHdr.style.display = '';
+      if (extrasHdr) extrasHdr.style.display = (boxKey === 'weather' ? 'none' : '');
       if (typeof window.renderFlowExtras === 'function' && window.FLOW_EXTRAS_REGISTRY && window.FLOW_EXTRAS_REGISTRY[boxKey]) {
         if (extrasWrap) extrasWrap.style.display = '';
         window.renderFlowExtras(boxKey, extrasBody);

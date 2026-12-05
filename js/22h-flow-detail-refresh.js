@@ -38,6 +38,16 @@
       return;
     }
 
+    if (boxKey === 'weather') {
+      container.style.paddingTop = '14px';
+      container.style.paddingBottom = '14px';
+      container.style.gap = '8px';
+      container.innerHTML = lines.map(function (l, i) {
+        return FD._lineHtml(l, i, cfg.color, boxKey);
+      }).join('');
+      return;
+    }
+
     if (boxKey === 'solar') {
       const MODAL_DY_SCALE = 0.35;
       let minDy = 0;

@@ -14,7 +14,58 @@
     BAT2_IDS
   } = FX;
 
+  async function buildWeatherExtras() {
+      try {
+        const raw = localStorage.getItem('lhr_weather_v2');
+        if (!raw) return '<div style="color:var(--text-muted);font-size:12px;">Weather data not loaded yet.</div>';
+        const d = JSON.parse(raw).data || {};
+        const c = d.current || {};
+        const aq = d.airQuality || {};
+        const aqi = aq.us_aqi;
+        const cat = aqi == null ? '—'
+          : aqi <= 50 ? 'Good'
+          : aqi <= 100 ? 'Moderate'
+          : aqi <= 150 ? 'Unhealthy (Sensitive)'
+          : aqi <= 200 ? 'Unhealthy'
+          : aqi <= 300 ? 'Very Unhealthy'
+          : 'Hazardous';
+        const clr = aqi == null ? 'var(--text-muted)'
+          : aqi <= 50 ? '#4ade80'
+          : aqi <= 100 ? '#facc15'
+          : aqi <= 150 ? '#fb923c'
+          : aqi <= 200 ? '#f87171'
+          : aqi <= 300 ? '#c084fc' : '#ef4444';
+        const vis = c.visibility != null
+          ? (c.visibility >= 1000 ? `${(c.visibility / 1000).toFixed(1)} km` : `${Math.round(c.visibility)} m`)
+          : '—';
+        const isFog = (c.weather_code === 45 || c.weather_code === 48);
+        const condNote = isFog && aqi >= 150
+          ? 'Smog / Fog (WMO ' + c.weather_code + ')'
+          : isFog
+          ? 'Fog / Mist (WMO ' + c.weather_code + ')'
+          : (aqi >= 150 || (aq.pm2_5 != null && aq.pm2_5 >= 55))
+          ? 'Heavy Smoke / Smog particulates'
+          : (c.visibility != null && c.visibility < 5000 ? 'Haze / Reduced visibility' : 'Normal visibility');
+
+        let html = '';
+        html += FX.row('US AQI', aqi != null ? `${Math.round(aqi)} (${cat})` : '—', { color: clr });
+        html += FX.row('PM2.5 (Smoke/Smog)', aq.pm2_5 != null ? `${aq.pm2_5.toFixed(1)} µg/m³` : '—', { color: '#fb923c' });
+        html += FX.row('PM10 (Coarse/Dust)', aq.pm10 != null ? `${aq.pm10.toFixed(1)} µg/m³` : '—');
+        html += FX.row('Dust', aq.dust != null ? `${aq.dust.toFixed(1)} µg/m³` : '—');
+        html += FX.row('Visibility & Fog/Smoke', vis, { sub: condNote });
+        if (d.daily && d.daily.sunrise && d.daily.sunset) {
+          const sr = String(d.daily.sunrise[0] || '').split('T')[1] || '';
+          const ss = String(d.daily.sunset[0] || '').split('T')[1] || '';
+          if (sr && ss) html += FX.row('Sunrise / Sunset', `${sr} / ${ss}`);
+        }
+        return html;
+      } catch (e) {
+        return '<div style="color:var(--text-muted);font-size:12px;">Weather extra info unavailable.</div>';
+      }
+    }
+
   const EXTRAS_REGISTRY = {
+      weather: { build: () => buildWeatherExtras() },
       solar:   { build: () => buildSolarExtras() },
       grid:    { build: () => buildGridExtras() },
       battery: { build: () => buildBatteryExtras() },

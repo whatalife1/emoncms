@@ -14,6 +14,7 @@
     if (!modal) return;
     const container = modal.querySelector('.fd-lines');
     if (!container) return;
+    container.style.display = '';
     container.classList.remove('fd-lines--kpi');
 
     // FLOW_BATTERY2_PATCH_V1: Battery 2 has its own dedicated renderer that
@@ -38,13 +39,10 @@
       return;
     }
 
+    // WEATHER_POPUP_HIDE_LINES: rich weather scene renders in .fd-extras
     if (boxKey === 'weather') {
-      container.style.paddingTop = '14px';
-      container.style.paddingBottom = '14px';
-      container.style.gap = '8px';
-      container.innerHTML = lines.map(function (l, i) {
-        return FD._lineHtml(l, i, cfg.color, boxKey);
-      }).join('');
+      container.style.display = 'none';
+      container.innerHTML = '';
       return;
     }
 

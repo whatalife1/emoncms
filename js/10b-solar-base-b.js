@@ -59,7 +59,7 @@ async function applySolarConfig() {
   else if (activeTab === 'month') { const m = parseInt(document.getElementById('sp-month-m').value); const y = parseInt(document.getElementById('sp-month-y').value); solRenderMonth(y, m); }
 }
 
-// WEATHER_HORIZONS_V3
+// WEATHER_FOG_SOLAR_V4
 async function fetchLahoreWeather(force = false) {
   const CACHE_KEY = 'lhr_weather_v2';
   if (!force) {
@@ -73,7 +73,8 @@ async function fetchLahoreWeather(force = false) {
           obj.data &&
           obj.data.airQuality !== undefined &&
           obj.data.airQualityHourly !== undefined &&
-          obj.data.daily?.temperature_2m_max &&
+          obj.data.daily?.sunshine_duration &&
+          obj.data.hourly?.dew_point_2m &&
           (obj.data.airQualityHourly?.time?.length || 0) >= 120
         ) {
           return obj.data;
@@ -83,9 +84,9 @@ async function fetchLahoreWeather(force = false) {
   }
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${SOL_LAT}&longitude=${SOL_LON}` +
-    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,visibility,wind_speed_10m,wind_direction_10m,precipitation,cloud_cover,surface_pressure,is_day` +
-    `&hourly=cloudcover,shortwave_radiation,precipitation_probability,visibility,temperature_2m,weather_code,precipitation` +
-    `&daily=sunrise,sunset,weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max` +
+    `&current=temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,weather_code,visibility,wind_speed_10m,wind_direction_10m,precipitation,cloud_cover,cloud_cover_low,surface_pressure,direct_radiation,diffuse_radiation,is_day` +
+    `&hourly=cloudcover,cloud_cover_low,shortwave_radiation,direct_radiation,diffuse_radiation,precipitation_probability,visibility,temperature_2m,dew_point_2m,relative_humidity_2m,wind_speed_10m,weather_code,precipitation` +
+    `&daily=sunrise,sunset,weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,sunshine_duration,shortwave_radiation_sum` +
     `&timezone=auto&past_days=7&forecast_days=16`;
   const aqUrl =
     `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${SOL_LAT}&longitude=${SOL_LON}` +

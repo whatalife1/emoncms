@@ -66,18 +66,34 @@ async function fetchLahoreWeather(force = false) {
     if (cached) {
       const obj = JSON.parse(cached);
       const now = getPktNow();
-      if (now.getTime() - obj.ts < 10 * 60 * 1000) return obj.data;
+      if (now.getTime() - obj.ts < 10 * 60 * 1000 && obj.data && obj.data.airQuality !== undefined) {
+        return obj.data;
+      }
     }
   }
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${SOL_LAT}&longitude=${SOL_LON}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code&hourly=cloudcover,shortwave_radiation,precipitation_probability&daily=sunrise,sunset&timezone=auto&past_days=7&forecast_days=7`;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${SOL_LAT}&longitude=${SOL_LON}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,visibility&hourly=cloudcover,shortwave_radiation,precipitation_probability,visibility&daily=sunrise,sunset&timezone=auto&past_days=7&forecast_days=7`;
+  const aqUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${SOL_LAT}&longitude=${SOL_LON}&current=us_aqi,pm2_5,pm10,dust&timezone=auto`;
   try {
-    const text = await nativeFetch(url);
-    if (text.startsWith('ERROR')) return null;
-    const data = JSON.parse(text);
+    const [wRes, aqRes] = await Promise.allSettled([
+      nativeFetch(url),
+      nativeFetch(aqUrl)
+    ]);
+    if (wRes.status !== 'fulfilled' || !wRes.value || wRes.value.startsWith('ERROR')) return null;
+    const data = JSON.parse(wRes.value);
+
+    data.airQuality = null;
+    if (aqRes.status === 'fulfilled' && aqRes.value && !aqRes.value.startsWith('ERROR')) {
+      try {
+        const aqJson = JSON.parse(aqRes.value);
+        data.airQuality = aqJson.current || null;
+      } catch (aqErr) {}
+    }
+
     localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
 
     if (window.addDebugLog) {
-      window.addDebugLog(`<b>Weather API:</b> OK (${data.hourly.time.length} hrs)`);
+      const aqiTxt = data.airQuality?.us_aqi != null ? ` · AQI ${Math.round(data.airQuality.us_aqi)}` : '';
+      window.addDebugLog(`<b>Weather API:</b> OK (${data.hourly.time.length} hrs${aqiTxt})`);
     }
     return data;
   } catch(e) {

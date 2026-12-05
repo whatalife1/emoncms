@@ -59,20 +59,38 @@ async function applySolarConfig() {
   else if (activeTab === 'month') { const m = parseInt(document.getElementById('sp-month-m').value); const y = parseInt(document.getElementById('sp-month-y').value); solRenderMonth(y, m); }
 }
 
+// WEATHER_HORIZONS_V3
 async function fetchLahoreWeather(force = false) {
   const CACHE_KEY = 'lhr_weather_v2';
   if (!force) {
     const cached = localStorage.getItem(CACHE_KEY);
     if (cached) {
-      const obj = JSON.parse(cached);
-      const now = getPktNow();
-      if (now.getTime() - obj.ts < 10 * 60 * 1000 && obj.data && obj.data.airQuality !== undefined) {
-        return obj.data;
-      }
+      try {
+        const obj = JSON.parse(cached);
+        const now = getPktNow();
+        if (
+          now.getTime() - obj.ts < 10 * 60 * 1000 &&
+          obj.data &&
+          obj.data.airQuality !== undefined &&
+          obj.data.airQualityHourly !== undefined &&
+          obj.data.daily?.temperature_2m_max &&
+          (obj.data.airQualityHourly?.time?.length || 0) >= 120
+        ) {
+          return obj.data;
+        }
+      } catch (e) {}
     }
   }
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${SOL_LAT}&longitude=${SOL_LON}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,visibility&hourly=cloudcover,shortwave_radiation,precipitation_probability,visibility&daily=sunrise,sunset&timezone=auto&past_days=7&forecast_days=7`;
-  const aqUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${SOL_LAT}&longitude=${SOL_LON}&current=us_aqi,pm2_5,pm10,dust&timezone=auto`;
+  const url =
+    `https://api.open-meteo.com/v1/forecast?latitude=${SOL_LAT}&longitude=${SOL_LON}` +
+    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,visibility,wind_speed_10m,wind_direction_10m,precipitation,cloud_cover,surface_pressure,is_day` +
+    `&hourly=cloudcover,shortwave_radiation,precipitation_probability,visibility,temperature_2m,weather_code,precipitation` +
+    `&daily=sunrise,sunset,weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max` +
+    `&timezone=auto&past_days=7&forecast_days=16`;
+  const aqUrl =
+    `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${SOL_LAT}&longitude=${SOL_LON}` +
+    `&current=us_aqi,european_aqi,pm2_5,pm10,dust,carbon_monoxide,nitrogen_dioxide,ozone` +
+    `&hourly=us_aqi,pm2_5&timezone=auto&forecast_days=7`;
   try {
     const [wRes, aqRes] = await Promise.allSettled([
       nativeFetch(url),
@@ -82,10 +100,12 @@ async function fetchLahoreWeather(force = false) {
     const data = JSON.parse(wRes.value);
 
     data.airQuality = null;
+    data.airQualityHourly = null;
     if (aqRes.status === 'fulfilled' && aqRes.value && !aqRes.value.startsWith('ERROR')) {
       try {
         const aqJson = JSON.parse(aqRes.value);
         data.airQuality = aqJson.current || null;
+        data.airQualityHourly = aqJson.hourly || null;
       } catch (aqErr) {}
     }
 
@@ -96,7 +116,7 @@ async function fetchLahoreWeather(force = false) {
       window.addDebugLog(`<b>Weather API:</b> OK (${data.hourly.time.length} hrs${aqiTxt})`);
     }
     return data;
-  } catch(e) {
+  } catch (e) {
     console.warn('Open-Meteo error', e);
     return null;
   }

@@ -163,12 +163,64 @@
     };
   }
 
+  // WEATHER_24H_SOLAR_V7
   function _wxEstSolarKwh(radMj) {
     if (radMj == null || isNaN(radMj)) return null;
     const kwp = (typeof solarCfg !== 'undefined' && solarCfg) ? (solarCfg.panelWatts * solarCfg.panelCount) / 1000 : 5.22;
     const eff = (typeof solarCfg !== 'undefined' && solarCfg?.sysEff) ? solarCfg.sysEff : 0.82;
-    // 1 MJ/m2 = 0.27778 kWh/m2; 1.05 approximate winter tilt factor
     return (radMj * 0.27778) * kwp * eff * 1.05;
+  }
+
+  function _wxHourlyPanelWatts(isoHourKey, ghiWm2) {
+    if (ghiWm2 == null || isNaN(ghiWm2) || ghiWm2 <= 2) return 0;
+    const peakW = (typeof solarCfg !== 'undefined' && solarCfg)
+      ? (solarCfg.panelWatts * solarCfg.panelCount)
+      : 5220;
+    const eff = (typeof solarCfg !== 'undefined' && solarCfg?.sysEff) ? solarCfg.sysEff : 0.82;
+    const tilt = (typeof solarCfg !== 'undefined' && solarCfg?.tiltDeg != null) ? solarCfg.tiltDeg : 10;
+    const az = (typeof solarCfg !== 'undefined' && solarCfg?.azimuthDeg != null) ? solarCfg.azimuthDeg : 200;
+
+    if (typeof _solarPos === 'function' && typeof _poa === 'function' && typeof _doy === 'function' && typeof _R === 'function') {
+      const [datePart, timePart] = String(isoHourKey).split('T');
+      const [y, mo, d] = datePart.split('-').map(Number);
+      const h = parseInt(timePart, 10);
+      const pos = _solarPos(y, mo, d, h + 0.5);
+      let dni = 0, dhi = 0;
+      if (pos.elev > 3 && ghiWm2 > 5) {
+        const elevR = _R(pos.elev);
+        const sinElev = Math.sin(elevR);
+        const doy2 = _doy(y, mo, d);
+        const Iext = 1367 * (1 + 0.033 * Math.cos(_R(360 * doy2 / 365)));
+        const kt = Math.min(1.0, ghiWm2 / (Iext * sinElev));
+        const df = kt <= 0.22 ? 1.0 - 0.09 * kt
+                 : kt <= 0.80 ? 0.9511 - 0.1604*kt + 4.388*kt*kt - 16.638*kt*kt*kt + 12.336*kt*kt*kt*kt
+                 : 0.165;
+        dhi = df * ghiWm2;
+        dni = sinElev > 0.01 ? Math.max(0, (ghiWm2 - dhi) / sinElev) : 0;
+      } else {
+        dhi = ghiWm2 * 0.15;
+      }
+      const poa = _poa(pos.elev, pos.az, tilt, az, { ghi: ghiWm2, dni, dhi });
+      return Math.max(0, (poa / 1000) * peakW * eff);
+    }
+    return Math.max(0, (ghiWm2 / 1000) * peakW * eff);
+  }
+
+  function _wxEstDaySolarKwh(d, isoDate, fallbackRadMj) {
+    const h = d?.hourly;
+    if (h && Array.isArray(h.time) && Array.isArray(h.shortwave_radiation) && isoDate) {
+      let sumWh = 0, found = 0;
+      for (let hr = 0; hr < 24; hr++) {
+        const key = `${isoDate}T${String(hr).padStart(2, '0')}:00`;
+        const idx = h.time.indexOf(key);
+        if (idx !== -1 && h.shortwave_radiation[idx] != null) {
+          sumWh += _wxHourlyPanelWatts(key, h.shortwave_radiation[idx]);
+          found++;
+        }
+      }
+      if (found > 0) return sumWh / 1000;
+    }
+    return _wxEstSolarKwh(fallbackRadMj);
   }
 
   function _wxVisStr(visM) {
@@ -876,6 +928,8 @@
     if (!d.hourly || !Array.isArray(d.hourly.time)) return '';
     const items = [];
     const nowMs = Date.now();
+    let total24hKwh = 0;
+
     for (let i = 0; i < 24; i++) {
       const pk = (typeof getKarachiDate === 'function') ? getKarachiDate(nowMs + i * 3600000) : null;
       if (!pk) break;
@@ -888,6 +942,9 @@
       const hCode = d.hourly.weather_code?.[idx];
       const hVis  = d.hourly.visibility?.[idx];
       const hRad  = d.hourly.shortwave_radiation?.[idx];
+      const estW  = _wxHourlyPanelWatts(isoKey, hRad);
+      total24hKwh += estW / 1000;
+
       const hIsDay = (pk.hour >= 6 && pk.hour < 18) ? 1 : 0;
       const hWmo = _wxWmoInfo(hCode, hIsDay);
 
@@ -900,17 +957,34 @@
       const hr12 = (pk.hour % 12 || 12) + (pk.hour >= 12 ? 'pm' : 'am');
       const visClr = hVis == null ? 'var(--text-muted)' : (hVis < 1500 ? '#ef4444' : hVis < 3500 ? '#fb923c' : '#94a3b8');
 
+      const estLabel = estW >= 1000
+        ? `${(estW / 1000).toFixed(1)}kW`
+        : `${Math.round(estW)}W`;
+
+      const solarBlock = estW >= 15
+        ? `<span style="font-size:10.5px;font-weight:800;color:#4ade80;" title="Expected panel output (${Math.round(hRad || 0)} W/m² irradiance)">⚡${estLabel}</span>` +
+          `<span style="font-size:8.5px;color:#facc15;opacity:0.85;">${Math.round(hRad || 0)} W/m²</span>` +
+          (hRain != null && hRain >= 20 ? `<span style="font-size:9px;font-weight:700;color:#60a5fa;">💧${Math.round(hRain)}%</span>` : '')
+        : `<span style="font-size:9.5px;font-weight:700;color:#60a5fa;">💧${hRain != null ? Math.round(hRain) + '%' : '--'}</span>`;
+
       items.push(`
         <div class="fd-wx-hour-item">
           <span style="font-size:10px;font-weight:700;color:${i === 0 ? '#facc15' : 'var(--text-muted)'};">${i === 0 ? 'Now' : hr12}</span>
           <span style="font-size:17px;line-height:1.1;">${hWmo.icon}</span>
           <span style="font-size:12.5px;font-weight:800;color:var(--text-main);">${hTemp != null ? Math.round(hTemp) + '°' : '--'}</span>
           ${hVis != null ? `<span style="font-size:9.5px;font-weight:800;color:${visClr};">👁 ${_wxVisStr(hVis)}</span>` : ''}
-          ${hRad != null && hRad > 10 ? `<span style="font-size:9px;font-weight:700;color:#facc15;">☀${Math.round(hRad)}W/m²</span>` : `<span style="font-size:9.5px;font-weight:700;color:#60a5fa;">💧${hRain != null ? Math.round(hRain) + '%' : '--'}</span>`}
+          ${solarBlock}
           ${hAqi != null ? `<span style="font-size:9.5px;font-weight:800;color:${hAqiClr};">AQI ${Math.round(hAqi)}</span>` : ''}
         </div>`);
     }
-    return items.length ? `<div class="fd-wx-hourly-strip">${items.join('')}</div>` : '<div style="font-size:11px;color:var(--text-muted);">Hourly data unavailable.</div>';
+
+    if (!items.length) return '<div style="font-size:11px;color:var(--text-muted);">Hourly data unavailable.</div>';
+    const kwp = (typeof solarCfg !== 'undefined' && solarCfg) ? ((solarCfg.panelWatts * solarCfg.panelCount) / 1000).toFixed(1) : '5.2';
+    const hdr = `<div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:4px;padding:0 2px;">
+      <span>⚡ Next 24h Solar Est (${kwp}kW): <b style="color:#4ade80;">~${total24hKwh.toFixed(1)} kWh</b></span>
+      <span style="font-size:9.5px;">Scroll →</span>
+    </div>`;
+    return `${hdr}<div class="fd-wx-hourly-strip">${items.join('')}</div>`;
   }
 
   function _wxDailyAqiMap(d) {
@@ -963,7 +1037,7 @@
       const rainMm = daily.precipitation_sum?.[i];
       const sunHrs = daily.sunshine_duration?.[i] != null ? (daily.sunshine_duration[i] / 3600) : null;
       const radMj = daily.shortwave_radiation_sum?.[i];
-      const estSolar = _wxEstSolarKwh(radMj);
+      const estSolar = _wxEstDaySolarKwh(d, iso, radMj);
 
       const fog = _wxAnalyzeDayFog(d, iso);
       if (fog) {
@@ -1256,7 +1330,7 @@
       const todayIso = pkNow ? `${pkNow.year}-${String(pkNow.month).padStart(2,'0')}-${String(pkNow.day).padStart(2,'0')}` : d.daily?.time?.[0];
       const todayDailyIdx = (d.daily && todayIso) ? d.daily.time.indexOf(todayIso) : -1;
       const todaySunHrs = (todayDailyIdx >= 0 && d.daily.sunshine_duration?.[todayDailyIdx] != null) ? (d.daily.sunshine_duration[todayDailyIdx] / 3600) : null;
-      const todayEstKwh = (todayDailyIdx >= 0) ? _wxEstSolarKwh(d.daily.shortwave_radiation_sum?.[todayDailyIdx]) : null;
+      const todayEstKwh = (todayDailyIdx >= 0) ? _wxEstDaySolarKwh(d, todayIso, d.daily.shortwave_radiation_sum?.[todayDailyIdx]) : null;
       const todayFog = todayIso ? _wxAnalyzeDayFog(d, todayIso) : null;
 
       let spreadText = '--', spreadClr = 'var(--text-muted)';
@@ -1397,3 +1471,4 @@
   window.FLOW_EXTRAS_REGISTRY = EXTRAS_REGISTRY;
   window.BATTERY2_FEED_IDS = BAT2_IDS;
 })();
+

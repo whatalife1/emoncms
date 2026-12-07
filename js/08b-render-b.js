@@ -449,6 +449,24 @@ function renderResults(results) {
     const group   = gn ? gn.map(n => byName.get(n)).filter(Boolean) : [f];
     const primary = group[0];
     if (!primary) return '';
+    if (gn && gn.includes('Weather Temp')) {
+      const wt = byName.get('Weather Temp');
+      const wh = byName.get('Weather Humidity');
+      const wa = byName.get('Weather AQI');
+      const aqiV = wa?.value;
+      const aqiColor = aqiV == null ? 'var(--text-muted)'
+        : aqiV <= 50 ? '#4ade80'
+        : aqiV <= 100 ? '#facc15'
+        : aqiV <= 150 ? '#fb923c'
+        : aqiV <= 200 ? '#f87171'
+        : aqiV <= 300 ? '#c084fc' : '#ef4444';
+      return `<div class="card card-env"><div class="hero-header">
+        <div style="flex:1"><span class="card-name">🌤 Out Temp</span>${sparkSvg(wt?.id, '#38bdf8')}<span class="hero-val" style="color:var(--accent-env)">${wt?.value != null ? wt.value.toFixed(1) : '--'}<span style="font-size:11px;opacity:0.7;margin-left:2px">°C</span></span></div>
+        <div style="flex:1;text-align:center"><span class="card-name">Out Hum</span><span class="hero-val" style="color:var(--accent-kwh)">${wh?.value != null ? Math.round(wh.value) : '--'}<span style="font-size:11px;opacity:0.7;margin-left:2px">%</span></span></div>
+        <div style="flex:1;text-align:right"><span class="card-name">AQI</span>${sparkSvg(wa?.id, '#c084fc')}<span class="hero-val" style="color:${aqiColor}">${aqiV != null ? Math.round(aqiV) : '--'}</span></div>
+      </div></div>`;
+    }
+
     if (primary.name === 'Temperature' || primary.name === 'Humidity' || primary.name === 'Temperature 2' || primary.name === 'Humidity 2') {
       const isTwo = primary.name.includes('2');
       const baseName = isTwo ? 'Temperature 2' : 'Temperature';

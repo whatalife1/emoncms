@@ -123,6 +123,13 @@ window.fetchInverterPriorityDirect = fetchInverterPriorityDirect;
 const BATTERY_HEAVY_LOAD_CUTOFF_SOC = 20; // Inverter turns off heavy loads (ACs/motor) at this SOC %
 const BATTERY_TOTAL_CUTOFF_SOC = 10;      // Inverter reserve shutdown cutoff SOC %
 
+const EMON_WEATHER_WRITE_APIKEY = 'f28bf076659cd671b2ffb51805fd2bea';
+const EMON_WEATHER_FEED_IDS = {
+  temp1a: '551442',
+  humidity1a: '551443',
+  aqi: '551444'
+};
+
 const STALE_MS = 5 * 60 * 1000;
 const STALE_EXEMPT = new Set([
   "Water Tank",
@@ -130,6 +137,9 @@ const STALE_EXEMPT = new Set([
   "Humidity",
   "Temperature 2",
   "Humidity 2",
+  "Weather Temp",
+  "Weather Humidity",
+  "Weather AQI",
   "Inverter Temp",
   "Bat V",
   "Status",
@@ -157,7 +167,7 @@ const STALE_EXEMPT = new Set([
   "Bat2 Cell 13", "Bat2 Cell 14", "Bat2 Cell 15", "Bat2 Cell 16"
 ]);
 
-const BULK_UNRELIABLE_IDS = ["541348", "541350", "542850", "542853", "512473", "512474"];
+const BULK_UNRELIABLE_IDS = ["541348", "541350", "542850", "542853", "512473", "512474", "551442", "551443", "551444"];
 
 const FEEDS_BASE = [
   { id: "499431", name: "Water Tank",           unit: "%",   type: "env"   },
@@ -209,6 +219,9 @@ const FEEDS_BASE = [
   { id: "499429", name: "Humidity",             unit: "%",   type: "env"   },
   { id: "512473", name: "Temperature 2",        unit: "°C",  type: "env"   },
   { id: "512474", name: "Humidity 2",           unit: "%",   type: "env"   },
+  { id: "551442", name: "Weather Temp",         unit: "°C",  type: "env"   },
+  { id: "551443", name: "Weather Humidity",     unit: "%",   type: "env"   },
+  { id: "551444", name: "Weather AQI",          unit: "",    type: "env"   },
   {
     id: "499394", name: "Inverter Temp",        unit: "°C",  type: "env"   },
   // Battery 1 Feeds
@@ -278,7 +291,8 @@ const LINKED_GROUPS = [
   ["Haier 1Ton", "Haier 1Ton Today", "Haier 1Ton Total"],
   ["Fridge", "Fridge2", "Fridge Today", "Fridge2 Today"],
   ["Temperature", "Humidity"],
-  ["Temperature 2", "Humidity 2"]
+  ["Temperature 2", "Humidity 2"],
+  ["Weather Temp", "Weather Humidity", "Weather AQI"]
 ];
 
 const WIDGET_CATALOG = [

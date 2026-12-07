@@ -3,7 +3,7 @@
 
 function _renderFeedStats(stat, ctx) {
   const { bars1, bars2, pts1, pts2, nav, lastIdx, multiData, isGridAll, isCombined, fA, color1, color2, unit, isTemp, graphFeedKey: gfk, monthAcBreakdown, smartHaier, smartFridge2 } = ctx;
-  const isAvgF = isTemp || gfk === 'water' || gfk === 'acvolts';
+  const isAvgF = isTemp || gfk === 'water' || gfk === 'acvolts' || gfk === 'humidity1a' || gfk === 'aqi';
 
   // ── Exact Breakdown Calculator for Day View (Normalized 120s Resolution) ──
   const calcDayBreakdownFromBars = (bars, lastIndex) => {
@@ -168,6 +168,27 @@ function _renderFeedStats(stat, ctx) {
       }
       return _formatStatLine(null, m.label, t, m.color, pk, av, dAv, dTt, nAv, nTt, graphDataCache.unit, true, graphTab, true);
     }).join('')}</div>`;
+  } else if (gfk === 'weather') {
+    const calcSeriesStats = (arr) => {
+      const slice = (graphTab === 'day' ? arr.slice(0, lastIdx) : arr).filter(v => v !== null && v !== undefined && !isNaN(v) && v > 0);
+      const latestV = slice.length ? slice[slice.length - 1] : 0;
+      const pk = slice.length ? Math.max(...slice) : 0;
+      const av = slice.length ? (slice.reduce((a, b) => a + b, 0) / slice.length) : 0;
+      let dAv = null, nAv = null;
+      if (graphTab === 'day') {
+        dAv = _calcStatsForRange(arr, 7, 16, nav, lastIdx).avg;
+        nAv = _calcStatsForRange(arr, 16, 7, nav, lastIdx).avg;
+      }
+      return { mainVal: (graphTab === 'month' || graphTab === 'year') ? av : latestV, pk, av, dAv, nAv };
+    };
+    const sT = calcSeriesStats(bars1 || []);
+    const sH = calcSeriesStats(bars2 || []);
+    const sA = calcSeriesStats(ctx.aqiBars || []);
+    stat.innerHTML =
+      _formatStatLine('🌤', 'Weather Temp', sT.mainVal, '#38bdf8', sT.pk, sT.av, sT.dAv, null, sT.nAv, null, '°C',  false, graphTab) +
+      _formatStatLine('💧', 'Weather Hum',  sH.mainVal, '#6366f1', sH.pk, sH.av, sH.dAv, null, sH.nAv, null, '%',   false, graphTab) +
+      _formatStatLine('😷', 'Weather AQI',  sA.mainVal, '#c084fc', sA.pk, sA.av, sA.dAv, null, sA.nAv, null, 'AQI', false, graphTab);
+    return;
   } else if (isCombined) {
     const isKwhView = nav && (nav.isMonthBilling || nav.isYearly);
     let total1, total2;
@@ -297,7 +318,7 @@ function _renderFeedStats(stat, ctx) {
 
     stat.innerHTML = statHtml;
     return;
-  } else if (isTemp || gfk === 'water' || gfk === 'batv' || gfk === 'bat2volt' || gfk === 'bat2current' || gfk === 'bat2cellspread') {
+  } else if (isTemp || gfk === 'water' || gfk === 'humidity1a' || gfk === 'aqi' || gfk === 'batv' || gfk === 'bat2volt' || gfk === 'bat2current' || gfk === 'bat2cellspread') {
     // ── Environmental Sensors: Temperature 1, 2, Inv Temp, Water Tank, Bat V ──
     const validBars = (graphTab === 'day' ? bars1.slice(0, lastIdx) : bars1).filter(v => v !== null && v !== undefined && !isNaN(v) && v > 0);
     const latestV = validBars.length > 0 ? validBars[validBars.length - 1] : 0;
@@ -313,7 +334,7 @@ function _renderFeedStats(stat, ctx) {
     }
 
     const mainVal = (graphTab === 'month' || graphTab === 'year') ? av : latestV;
-    const icon = gfk === 'water' ? '💧' : (gfk.includes('volt') || gfk.includes('current') ? '⚡' : (gfk.includes('spread') ? '🔋' : '🌡'));
+    const icon = (gfk === 'water' || gfk === 'humidity1a') ? '💧' : (gfk === 'aqi' ? '😷' : (gfk.includes('volt') || gfk.includes('current') ? '⚡' : (gfk.includes('spread') ? '🔋' : '🌡')));
     stat.innerHTML = _formatStatLine(icon, (fA?.statLabel || fA?.label || gfk), mainVal, color1, pk, av, dAv, null, nAv, null, unit, false, graphTab);
   } else if (gfk === 'acvolts') {
     // ── AC Input Volts Stats + Outage Tracker ──

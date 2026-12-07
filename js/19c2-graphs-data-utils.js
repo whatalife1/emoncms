@@ -22,6 +22,7 @@ function _pointsToBars(pts, nav, feedKey) {
     feedKey.startsWith('humidity') ||
     feedKey === 'invtemp' ||
     feedKey === 'water' ||
+    feedKey === 'aqi' ||
     feedKey === 'acvolts' ||
     feedKey === 'solarv' ||
     feedKey === 'solv' ||
@@ -168,11 +169,31 @@ async function _gFetch(feedId, startMs, endMs, interval) {
   const url = `${PROXY_BASE}/feed/data.json?ids=${feedId}&start=${startMs}&end=${endMs}&skipmissing=0&average=1&delta=0&interval=${interval}`;
   try {
     const text = await nativeFetch(url);
-    if (!text || text.startsWith('ERROR')) return [];
-    const root = JSON.parse(text);
-    const data = root[0]?.data || root;
-    return data.filter(p => p && p[1] != null);
-  } catch (e) { return []; }
+    if (text && !text.startsWith('ERROR')) {
+      const root = JSON.parse(text);
+      const data = root[0]?.data || root;
+      if (Array.isArray(data) && data.length) {
+        return data.filter(p => p && p[1] != null);
+      }
+    }
+  } catch (e) {}
+
+  if (typeof EMON_WEATHER_FEED_IDS !== 'undefined' &&
+      Object.values(EMON_WEATHER_FEED_IDS).includes(String(feedId))) {
+    try {
+      const apiKey = (typeof EMON_WEATHER_WRITE_APIKEY !== 'undefined')
+        ? EMON_WEATHER_WRITE_APIKEY
+        : 'f28bf076659cd671b2ffb51805fd2bea';
+      const directUrl = `https://emoncms.org/feed/data.json?id=${feedId}&start=${startMs}&end=${endMs}&skipmissing=0&average=1&delta=0&interval=${interval}&apikey=${apiKey}`;
+      const text = await nativeFetch(directUrl, 0);
+      if (text && !text.startsWith('ERROR')) {
+        const root = JSON.parse(text);
+        const data = root[0]?.data || root;
+        if (Array.isArray(data)) return data.filter(p => p && p[1] != null);
+      }
+    } catch (e) {}
+  }
+  return [];
 }
 
 function _calcStatsForRange(bars, startHour, endHour, nav, lastIdx) {

@@ -80,6 +80,18 @@ function renderFlowDiagram(byName) {
       }
     } catch(e){}
   }
+  if (tW === '--') {
+    const wt = byName.get('Weather Temp')?.value;
+    if (wt != null && !isNaN(wt)) tW = Math.round(wt);
+  }
+  if (humW === '--') {
+    const wh = byName.get('Weather Humidity')?.value;
+    if (wh != null && !isNaN(wh)) humW = Math.round(wh);
+  }
+  if (aqi == null) {
+    const wa = byName.get('Weather AQI')?.value;
+    if (wa != null && !isNaN(wa)) aqi = Math.round(wa);
+  }
   const cl = window.currentCloud !== undefined ? window.currentCloud : '--';
   const rn = window.currentRain !== undefined ? window.currentRain : '--';
   const clearSky = cl !== '--' ? Math.max(0, 100 - cl) : '--';

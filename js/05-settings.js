@@ -87,7 +87,9 @@ function openSettings() {
     settingsSet.push(f);
   });
   list.innerHTML = settingsSet.map(f => {
-    const lbl = f.name === 'Bat2 Power' ? '🔋 Battery 2 (Dyness 5kWh)' : f.name;
+    const lbl = f.name === 'Bat2 Power'
+      ? '🔋 Battery 2 (Dyness 5kWh)'
+      : (f.name === 'Weather Temp' ? '🌤 Outdoor Weather (Temp / Hum / AQI)' : f.name);
     return `
     <div class="setting-item" data-id="${f.id}" draggable="true">
       <span class="setting-label">${lbl}</span>

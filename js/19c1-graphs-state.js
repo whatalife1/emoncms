@@ -151,7 +151,9 @@ function _formatStatLine(icon, label, mainVal, accentColor, peakVal, avgVal, day
   const isWater = lblLower.includes('water') || lblLower.includes('tank') || (unit === '%' && !lblLower.includes('battery') && !lblLower.includes('soc'));
   const isBat = lblLower.includes('battery') || lblLower.includes('soc') || lblLower.includes('bat');
   const isVolts = lblLower.includes('volt') || unit === 'V';
-  const isNonEnergy = isTemp || isWater || isVolts || isBat;
+  const isAqi = lblLower.includes('aqi') || unit === 'AQI';
+  const isHum = lblLower.includes('hum') || unit === '%';
+  const isNonEnergy = isTemp || isWater || isVolts || isBat || isAqi || isHum;
 
   // Only energy feeds become kWh/Wh in Month/Year
   if ((currentTab === 'month' || currentTab === 'year') && !isNonEnergy) {
@@ -161,7 +163,7 @@ function _formatStatLine(icon, label, mainVal, accentColor, peakVal, avgVal, day
 
   const isSolar = lblLower.includes('solar') && !lblLower.includes('grid');
   const isDay = currentTab === 'day';
-  const hideNight = isSolar || (isNonEnergy && !isBat);
+  const hideNight = isSolar || (isNonEnergy && !isBat && !isAqi && !lblLower.includes('weather'));
   const peakLabel = isDay ? "Peak" : (currentTab === 'year' ? "Max Month" : "Max Day");
   const avgLabel  = isDay ? "Avg"  : (currentTab === 'month' ? "Daily Avg" : "Monthly Avg");
 

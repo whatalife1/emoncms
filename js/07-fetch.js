@@ -126,11 +126,25 @@ async function fetchEmon(id) {
   const url = `${PROXY_BASE}/?id=${id}`;
   try {
     const text = await nativeFetch(url);
-    if (typeof text === 'string' && text.startsWith('ERROR:')) throw new Error(text);
-    if (window.addDebugLog) window.addDebugLog(`<b style="color:var(--accent-kwh)">Fetch:</b> ID ${id} = ${String(text).substring(0,15)}`);
-    const val = parseFloat(text.replace(/['"]/g, ''));
-    return isNaN(val) ? null : val;
-  } catch (e) {
-    return null;
+    if (typeof text === 'string' && !text.startsWith('ERROR:')) {
+      if (window.addDebugLog) window.addDebugLog(`<b style="color:var(--accent-kwh)">Fetch:</b> ID ${id} = ${String(text).substring(0,15)}`);
+      const val = parseFloat(text.replace(/['"]/g, ''));
+      if (!isNaN(val)) return val;
+    }
+  } catch (e) {}
+
+  if (typeof EMON_WEATHER_FEED_IDS !== 'undefined' &&
+      Object.values(EMON_WEATHER_FEED_IDS).includes(String(id))) {
+    try {
+      const apiKey = (typeof EMON_WEATHER_WRITE_APIKEY !== 'undefined')
+        ? EMON_WEATHER_WRITE_APIKEY
+        : 'f28bf076659cd671b2ffb51805fd2bea';
+      const directRes = await nativeFetch(`https://emoncms.org/feed/value.json?id=${id}&apikey=${apiKey}`, 0);
+      if (directRes && !String(directRes).startsWith('ERROR:')) {
+        const val = parseFloat(String(directRes).replace(/['"]/g, ''));
+        if (!isNaN(val)) return val;
+      }
+    } catch (e) {}
   }
+  return null;
 }

@@ -9,8 +9,11 @@
 
   // ── Ad-hoc feed IDs for Battery 2 charts ────────────────
   FD._AD_HOC_FEED_IDS = {
-    bat2power: '546365',
-    bat2volt:  '546369'
+    bat2power:  '546365',
+    bat2volt:   '546369',
+    temp1a:     '551442',
+    humidity1a: '551443',
+    aqi:        '551444'
   };
 
   function _computeWindow(n, zoom, panX, cW) {
@@ -240,9 +243,16 @@
     const feed = (typeof GRAPH_FEEDS !== 'undefined')
       ? GRAPH_FEEDS.find(function (f) { return f.key === graphKey; })
       : null;
-    const adHocLabels = { bat2power: 'Battery 2 Power', bat2volt: 'Battery 2 Voltage' };
-    const color = feed ? feed.color : fallbackColor;
-    const label = feed ? feed.name : (adHocLabels[graphKey] || graphKey);
+    const adHocMeta = {
+      bat2power:  { label: 'Battery 2 Power',      color: fallbackColor },
+      bat2volt:   { label: 'Battery 2 Voltage',    color: fallbackColor },
+      temp1a:     { label: 'Weather Temp (°C)',    color: '#38bdf8' },
+      humidity1a: { label: 'Weather Humidity (%)', color: '#6366f1' },
+      aqi:        { label: 'Weather AQI',          color: '#c084fc' }
+    };
+    const meta  = adHocMeta[graphKey];
+    const color = feed ? feed.color : (meta ? meta.color : fallbackColor);
+    const label = feed ? feed.name  : (meta ? meta.label : graphKey);
     const section = document.createElement('div');
     section.className = 'fd-chart-section';
     const headerHtml = showLabel

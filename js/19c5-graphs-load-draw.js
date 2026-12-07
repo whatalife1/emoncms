@@ -104,6 +104,7 @@ async function _loadAndDraw(forceRefresh = false) {
     let pts1 = [], pts2 = [], bars1 = [], bars2 = [], multiData = null;
     let monthAcBreakdown = null;
     let smartHaier = null, smartFridge2 = null;
+    let aqiBars = [];
 
     // ── Special Case: W/M tab with Water Motor and/or Water Tank overlay ──
     if (graphFeedKey === 'wm' && (window.graphWmIncludeMotor || window.graphWmIncludeWater)) {
@@ -532,6 +533,24 @@ async function _loadAndDraw(forceRefresh = false) {
       multiData = [];
       const results = await Promise.all(visible.map(f => _gFetch(f.id, nav.startMs, nav.endMs, nav.interval)));
       visible.forEach((f, i) => multiData.push({ label: f.label, color: f.color, data: _pointsToBars(results[i], nav, f.key), rawPts: results[i] }));
+    } else if (graphFeedKey === 'weather') {
+      const [pTemp, pHum, pAqi] = await Promise.all([
+        _gFetch('551442', nav.startMs, nav.endMs, nav.interval),
+        _gFetch('551443', nav.startMs, nav.endMs, nav.interval),
+        _gFetch('551444', nav.startMs, nav.endMs, nav.interval)
+      ]);
+      pts1 = pTemp;
+      pts2 = pHum;
+      bars1 = _pointsToBars(pTemp, nav, 'temp1a');
+      bars2 = _pointsToBars(pHum, nav, 'humidity1a');
+      aqiBars = _pointsToBars(pAqi, nav, 'aqi');
+      const wDis = window.weatherGraphDisabled || new Set();
+      multiData = [];
+      if (!wDis.has('temp1a'))     multiData.push({ key: 'temp1a',     label: 'Temp',     unit: '°C', color: '#38bdf8', data: bars1, rawPts: pTemp });
+      if (!wDis.has('humidity1a')) multiData.push({ key: 'humidity1a', label: 'Humidity', unit: '%',  color: '#6366f1', data: bars2, rawPts: pHum  });
+      if (multiData.length === 0 && !wDis.has('aqi')) {
+        multiData.push({ key: 'aqi', label: 'AQI', unit: 'AQI', color: '#c084fc', data: aqiBars, rawPts: pAqi });
+      }
     } else if (graphFeedKey === 'bat2cellspread') {
       pts1 = await fetchBattery2CellSpreadPoints(nav.startMs, nav.endMs, nav.interval);
       bars1 = _pointsToBars(pts1, nav, 'bat2cellspread');
@@ -634,6 +653,16 @@ async function _loadAndDraw(forceRefresh = false) {
     let tUnit = 'W';
     let tColor = '#38bdf8';
     let tLabel = 'AC';
+    if (graphFeedKey === 'weather') {
+      const wDis = window.weatherGraphDisabled || new Set();
+      const onlyAqi = multiData && multiData.length === 1 && multiData[0].key === 'aqi';
+      if (!wDis.has('aqi') && !onlyAqi) {
+        barsTemp = aqiBars;
+        tUnit = 'AQI';
+        tColor = '#c084fc';
+        tLabel = 'AQI';
+      }
+    }
     if (['temp','temp2'].includes(graphFeedKey) && window.graphOverlayAc) {
       ovAc = GRAPH_FEEDS.find(f => f.key === window.graphOverlayAc);
       barsTemp = _pointsToBars(await _gFetch(ovAc.id, nav.startMs, nav.endMs, nav.interval), nav, window.graphOverlayAc);
@@ -701,9 +730,11 @@ async function _loadAndDraw(forceRefresh = false) {
           minV = Math.max(0, minVal - 5);
           maxV = Math.max(maxV, minV + 10);
         }
+        if (graphFeedKey === 'humidity1a') maxV = Math.max(maxVal * 1.1, 100);
+        if (graphFeedKey === 'aqi') maxV = Math.max(maxVal * 1.1, 50);
       }
     }
-    const maxBT = barsTemp.length > 0 ? Math.max(...barsTemp, 0.1) : 1;
+    const maxBT = barsTemp.length > 0 ? Math.max(...barsTemp, (graphFeedKey === 'weather' ? 50 : 0.1)) : 1;
     const maxBT2 = barsTemp2.length > 0 ? Math.max(...barsTemp2, 0.1) : 1;
     const combinedMaxBT = Math.max(maxBT, maxBT2);
     graphDataCache = {
@@ -720,7 +751,7 @@ async function _loadAndDraw(forceRefresh = false) {
     _drawChart(canvas, bars1, bars2, nav.labels, color1, color2, unit, isCombined, nav, lastIdx, multiData, minV, maxV, maxV-minV, barsTemp, graphDataCache.tempMinV, graphDataCache.tempMaxV, graphDataCache.tempRange, graphDataCache.tempUnit, graphDataCache.tempColor, graphDataCache.overlayLabel);
 
     // ─── Render Stats ───
-    _renderFeedStats(stat, { bars1, bars2, pts1, pts2, nav, lastIdx, multiData, isGridAll, isCombined, fA, color1, color2, unit, isTemp, graphFeedKey, monthAcBreakdown, smartHaier, smartFridge2 });
+    _renderFeedStats(stat, { bars1, bars2, pts1, pts2, nav, lastIdx, multiData, isGridAll, isCombined, fA, color1, color2, unit, isTemp, graphFeedKey, monthAcBreakdown, aqiBars, smartHaier, smartFridge2 });
 
   } catch (e) {
     stat.textContent = 'Error: ' + e.message;

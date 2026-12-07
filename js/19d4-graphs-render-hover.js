@@ -12,13 +12,13 @@ function _handleGraphHover(e, pin) {
   const clientX = e.clientX || (e.touches?.[0]?.clientX ?? 0);
   const clientY = e.clientY || (e.touches?.[0]?.clientY ?? 0);
   const x = clientX - rect.left;
-  const PL = 38, PR = 8, cW = rect.width - PL - PR, n = bars1.length || (multiData?.[0]?.data?.length ?? 0);
+  const PL = 38, PR = (barsTemp && barsTemp.length > 0) ? 30 : 10, cW = rect.width - PL - PR, n = bars1.length || (multiData?.[0]?.data?.length ?? 0);
   if (n === 0 || cW <= 0) return;
   const zoom = graphZoomLevel, panX = graphPanOffset, centerX = PL + cW / 2;
   const idx = Math.round(((x - panX - centerX) / zoom + centerX - PL) / (cW / n));
   if (idx < 0 || idx >= n || idx >= lastIdx) { if (!pin) hideTooltip(); return; }
   const isMonthOrYear = graphTab === 'month' || graphTab === 'year';
-  const isAvgFeed = unit === '°C' || unit === '%' || unit === 'V';
+  const isAvgFeed = unit === '°C' || unit === '%' || unit === 'V' || unit === 'AQI';
   const isKwhView = isMonthOrYear && !isAvgFeed;
   let timeLabel = '';
   if (isMonthOrYear) {
@@ -292,17 +292,35 @@ function _handleGraphHover(e, pin) {
     }
     multiData.forEach((line, i) => {
       const val = (line.data[idx] ?? 0);
-      const isLineTemp = unit === '°C';
-      let valStr = isKwhView ? val.toFixed(2) + ' kWh' : (isLineTemp ? val.toFixed(1) + ' °C' : Math.round(val) + ' W');
+      let valStr;
+      if (line.unit === '°C') {
+        valStr = val.toFixed(1) + ' °C';
+      } else if (line.unit === '%') {
+        valStr = Math.round(val) + ' %';
+      } else if (line.unit === 'AQI') {
+        const av = Math.round(val);
+        const cat = av <= 50 ? 'Good' : av <= 100 ? 'Moderate' : av <= 150 ? 'Sensitive' : av <= 200 ? 'Unhealthy' : av <= 300 ? 'Very Unhealthy' : 'Hazardous';
+        valStr = `${av} AQI (${cat})`;
+      } else {
+        const isLineTemp = unit === '°C';
+        valStr = isKwhView ? val.toFixed(2) + ' kWh' : (isLineTemp ? val.toFixed(1) + ' °C' : Math.round(val) + ' W');
+      }
       const isFocused = (closestLineIdx === i + 1);
       const focusStyle = isFocused ? 'font-weight:900;font-size:13px;filter:brightness(1.2);' : 'opacity:0.6;';
       html += `<div style="color:${line.color};margin:2px 0;${focusStyle}">${isFocused ? '*' : '&nbsp;'} <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${line.color};margin-right:5px;vertical-align:middle;"></span><b>${line.label}:</b> ${valStr}</div>`;
     });
   } else {
-    const isTempCombined = graphFeedKey === 'temp' || graphFeedKey === 'temp2';
+    const isTempCombined = graphFeedKey === 'temp' || graphFeedKey === 'temp2' || graphFeedKey === 'temp1a';
     const isTooltipTemp = unit === '°C' || isTempCombined;
     const val1Raw = bars1[idx] || 0;
-    const val1 = isKwhView ? val1Raw.toFixed(2) + ' kWh' : (isTooltipTemp ? val1Raw.toFixed(1) + ' °C' : Math.round(val1Raw) + ' ' + unit);
+    let val1;
+    if (graphFeedKey === 'aqi') {
+      const av = Math.round(val1Raw);
+      const cat = av <= 50 ? 'Good' : av <= 100 ? 'Moderate' : av <= 150 ? 'Sensitive' : av <= 200 ? 'Unhealthy' : av <= 300 ? 'Very Unhealthy' : 'Hazardous';
+      val1 = `${av} AQI (${cat})`;
+    } else {
+      val1 = isKwhView ? val1Raw.toFixed(2) + ' kWh' : (isTooltipTemp ? val1Raw.toFixed(1) + ' °C' : Math.round(val1Raw) + ' ' + unit);
+    }
     let val2Str = '';
     if (isCombined) {
       const val2Raw = bars2[idx] || 0;
@@ -326,6 +344,11 @@ function _handleGraphHover(e, pin) {
     if (label.includes('(W)')) return Math.round(val) + ' W';
     if (label.includes('%')) return Math.round(val) + ' %';
     if (label.includes('Cumul') || label.includes('kWh')) return val.toFixed(2) + ' kWh';
+    if (tempUnit === 'AQI') {
+      const av = Math.round(val);
+      const cat = av <= 50 ? 'Good' : av <= 100 ? 'Moderate' : av <= 150 ? 'Sensitive' : av <= 200 ? 'Unhealthy' : av <= 300 ? 'Very Unhealthy' : 'Hazardous';
+      return `${av} AQI (${cat})`;
+    }
     if (tempUnit === '°C') return val.toFixed(1) + ' °C';
     if (tempUnit === 'V' || label.includes('(V)') || label.includes('Voltage')) return val.toFixed(1) + ' V';
     return isKwhView ? val.toFixed(2) + ' kWh' : Math.round(val) + ' W';

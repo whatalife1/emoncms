@@ -244,6 +244,39 @@ function _renderGFeedTabs() {
   if (typeof _renderWaterToggles === 'function') _renderWaterToggles();
   if (typeof _renderMotorToggles === 'function') _renderMotorToggles();
   if (typeof _renderBatteryToggles === 'function') _renderBatteryToggles();
+  if (typeof _renderWeatherToggles === 'function') _renderWeatherToggles();
 }
+
+function _renderWeatherToggles() {
+  const existing = document.getElementById('weather-overlay-toggles');
+  if (existing) existing.remove();
+  if (graphFeedKey !== 'weather') return;
+  if (!(window.weatherGraphDisabled instanceof Set)) window.weatherGraphDisabled = new Set();
+  const feedTabs = document.getElementById('graph-feed-tabs');
+  if (!feedTabs || !feedTabs.parentNode) return;
+  const items = [
+    { key: 'temp1a',     label: '🌤 Temp (°C)', color: '#38bdf8' },
+    { key: 'humidity1a', label: '💧 Hum (%)',   color: '#6366f1' },
+    { key: 'aqi',        label: '😷 AQI',       color: '#c084fc' }
+  ];
+  const wrap = document.createElement('div');
+  wrap.id = 'weather-overlay-toggles';
+  wrap.style.cssText = 'display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;padding:0 0 8px;flex-shrink:0;';
+  items.forEach(it => {
+    const off = window.weatherGraphDisabled.has(it.key);
+    const btn = document.createElement('button');
+    btn.style.cssText = `padding:4px 11px;border-radius:20px;font-size:11px;font-weight:800;cursor:pointer;border:1.5px solid ${it.color};background:${off ? 'transparent' : it.color + '2e'};color:${off ? 'var(--text-muted)' : it.color};opacity:${off ? '0.45' : '1'};width:auto;`;
+    btn.textContent = it.label;
+    btn.addEventListener('click', () => {
+      if (window.weatherGraphDisabled.has(it.key)) window.weatherGraphDisabled.delete(it.key);
+      else if ((items.length - window.weatherGraphDisabled.size) > 1) window.weatherGraphDisabled.add(it.key);
+      _renderWeatherToggles();
+      if (typeof _loadAndDraw === 'function') _loadAndDraw();
+    });
+    wrap.appendChild(btn);
+  });
+  feedTabs.parentNode.insertBefore(wrap, feedTabs);
+}
+window._renderWeatherToggles = _renderWeatherToggles;
 window._renderGFeedTabs = _renderGFeedTabs;
 window._renderGTimeTabs = _renderGTimeTabs;

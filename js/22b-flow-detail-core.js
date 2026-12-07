@@ -9,7 +9,7 @@
 
   // ── Configuration ────────────────────────────────────────
   FD.FLOW_DETAIL_CONFIG = {
-    weather: { title: 'Weather',         color: '#0ea5e9', graphs: [] },
+    weather: { title: 'Weather',         color: '#0ea5e9', graphs: ['temp1a', 'humidity1a', 'aqi'] },
     solar:   { title: 'Solar',           color: '#f59e0b', graphs: ['solar'] },
     grid:    { title: 'Grid',            color: '#ef4444', graphs: ['grid'] },
     battery: { title: 'Battery',         color: '#10b981', graphs: ['battery'] },

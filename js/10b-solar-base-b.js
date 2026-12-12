@@ -59,57 +59,6 @@ async function applySolarConfig() {
   else if (activeTab === 'month') { const m = parseInt(document.getElementById('sp-month-m').value); const y = parseInt(document.getElementById('sp-month-y').value); solRenderMonth(y, m); }
 }
 
-let _emonWeatherPosting = false;
-let _emonWeatherLastAttempt = 0;
-const EMON_WEATHER_POST_INTERVAL_MS = 2 * 60 * 1000;
-
-async function syncWeatherToEmonCloud(weatherData, force = false) {
-  if (!weatherData || _emonWeatherPosting) return false;
-
-  const now = Date.now();
-  const lastSaved = parseInt(localStorage.getItem('emon_weather_last_post') || '0', 10) || 0;
-  if (!force && (now - lastSaved < EMON_WEATHER_POST_INTERVAL_MS || now - _emonWeatherLastAttempt < 30000)) {
-    return false;
-  }
-
-  const payload = {};
-  const temp = weatherData.current?.temperature_2m;
-  const hum  = weatherData.current?.relative_humidity_2m;
-  const aqi  = weatherData.airQuality?.us_aqi;
-
-  if (temp != null && !isNaN(temp)) payload.temp1a = Math.round(temp * 10) / 10;
-  if (hum  != null && !isNaN(hum))  payload.humidity1a = Math.round(hum);
-  if (aqi  != null && !isNaN(aqi))  payload.aqi = Math.round(aqi);
-
-  if (Object.keys(payload).length === 0) return false;
-
-  const apiKey = (typeof EMON_WEATHER_WRITE_APIKEY !== 'undefined')
-    ? EMON_WEATHER_WRITE_APIKEY
-    : 'f28bf076659cd671b2ffb51805fd2bea';
-
-  const postUrl = `https://emoncms.org/input/post?node=weather&fulljson=${encodeURIComponent(JSON.stringify(payload))}&apikey=${apiKey}`;
-
-  _emonWeatherPosting = true;
-  _emonWeatherLastAttempt = now;
-  try {
-    const res = await nativeFetch(postUrl, 0);
-    if (res && !String(res).startsWith('ERROR:')) {
-      localStorage.setItem('emon_weather_last_post', String(now));
-      if (window.addDebugLog) {
-        window.addDebugLog(`<b style="color:#10b981">Weather Cloud Sync:</b> ${JSON.stringify(payload)} (${String(res).trim()})`);
-      }
-      return true;
-    } else if (window.addDebugLog) {
-      window.addDebugLog(`<b style="color:#f59e0b">Weather Cloud Sync Err:</b> ${res}`);
-    }
-  } catch (e) {
-    if (window.addDebugLog) window.addDebugLog(`<b style="color:#ef4444">Weather Cloud Sync Exception:</b> ${e.message}`);
-  } finally {
-    _emonWeatherPosting = false;
-  }
-  return false;
-}
-window.syncWeatherToEmonCloud = syncWeatherToEmonCloud;
 
 // WEATHER_FOG_SOLAR_V4
 async function fetchLahoreWeather(force = false) {
@@ -127,9 +76,8 @@ async function fetchLahoreWeather(force = false) {
           obj.data.airQualityHourly !== undefined &&
           obj.data.daily?.sunshine_duration &&
           obj.data.hourly?.dew_point_2m &&
-          (obj.data.airQualityHourly?.time?.length || 0) >= 120
+          (obj.data.airQualityHourly?.time?.length || 0) >= 200
         ) {
-          syncWeatherToEmonCloud(obj.data, force);
           return obj.data;
         }
       } catch (e) {}
@@ -144,7 +92,7 @@ async function fetchLahoreWeather(force = false) {
   const aqUrl =
     `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${SOL_LAT}&longitude=${SOL_LON}` +
     `&current=us_aqi,european_aqi,pm2_5,pm10,dust,carbon_monoxide,nitrogen_dioxide,ozone` +
-    `&hourly=us_aqi,pm2_5&timezone=auto&forecast_days=7`;
+    `&hourly=us_aqi,pm2_5&timezone=auto&past_days=7&forecast_days=7`;
   try {
     const [wRes, aqRes] = await Promise.allSettled([
       nativeFetch(url),
@@ -164,8 +112,6 @@ async function fetchLahoreWeather(force = false) {
     }
 
     localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
-    syncWeatherToEmonCloud(data, force);
-
     if (window.addDebugLog) {
       const aqiTxt = data.airQuality?.us_aqi != null ? ` · AQI ${Math.round(data.airQuality.us_aqi)}` : '';
       window.addDebugLog(`<b>Weather API:</b> OK (${data.hourly.time.length} hrs${aqiTxt})`);
@@ -176,6 +122,7 @@ async function fetchLahoreWeather(force = false) {
     return null;
   }
 }
+
 
 function getWeatherForHour(weather, y, mo, d, hour) {
   if (!weather?.hourly?.time) return null;

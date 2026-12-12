@@ -100,7 +100,7 @@ async function _loadAndDraw(forceRefresh = false) {
     const isCombined = graphFeedKey === 'combined', isGridAll = graphFeedKey === 'gridall';
     const color1 = fA?.color || '#facc15', color2 = '#ef4444';
     const isTemp = graphFeedKey.startsWith('temp') || graphFeedKey === 'invtemp';
-    const unit = isTemp ? '°C' : ((graphFeedKey === 'water' || graphFeedKey === 'battery') ? '%' : ((graphFeedKey === 'acvolts' || graphFeedKey === 'batv') ? 'V' : 'W'));
+    const unit = isTemp ? '°C' : ((graphFeedKey === 'water' || graphFeedKey === 'battery' || graphFeedKey === 'humidity1a') ? '%' : (graphFeedKey === 'wxaqi' ? 'AQI' : ((graphFeedKey === 'acvolts' || graphFeedKey === 'batv') ? 'V' : 'W')));
     let pts1 = [], pts2 = [], bars1 = [], bars2 = [], multiData = null;
     let monthAcBreakdown = null;
     let smartHaier = null, smartFridge2 = null;

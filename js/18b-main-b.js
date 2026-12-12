@@ -357,7 +357,7 @@ function initApp() {
 
   if (typeof updateMainPredicted === 'function') {
     setInterval(updateMainPredicted, 120000);
-    setTimeout(updateMainPredicted, 3000);
+    setTimeout(updateMainPredicted, 200);
   }
 
   document.addEventListener('visibilitychange', () => {

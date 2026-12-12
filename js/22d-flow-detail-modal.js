@@ -19,6 +19,7 @@
         <div class="fd-header">
           <span class="fd-title">Detail</span>
           <span class="fd-header-actions">
+            <button class="fd-btn fd-refresh" type="button" title="Refresh data" style="display:none;">&#x21BB;</button>
             <button class="fd-btn fd-reset-pos" type="button" title="Reset size &amp; position">&#x27F2;</button>
             <button class="fd-btn fd-close" type="button" aria-label="Close">&#x2715;</button>
           </span>
@@ -34,6 +35,30 @@
     document.body.appendChild(modal);
     modal.querySelector('.fd-backdrop').addEventListener('click', FD.closeFlowDetail);
     modal.querySelector('.fd-close').addEventListener('click', FD.closeFlowDetail);
+
+    const refreshBtn = modal.querySelector('.fd-refresh');
+    if (refreshBtn) {
+      refreshBtn.addEventListener('click', async function (e) {
+        e.stopPropagation();
+        const key = FD._currentBoxKey;
+        if (!key) return;
+        refreshBtn.disabled = true;
+        refreshBtn.innerHTML = '&hellip;';
+        try {
+          if (key === 'weather' && typeof fetchLahoreWeather === 'function') {
+            try { localStorage.removeItem('lhr_weather_v2'); } catch (err) {}
+            await fetchLahoreWeather(true);
+          } else if (typeof poll === 'function') {
+            await poll();
+          }
+          await FD.openFlowDetail(key);
+        } finally {
+          refreshBtn.disabled = false;
+          refreshBtn.innerHTML = '&#x21BB;';
+        }
+      });
+    }
+
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && modal.classList.contains('open')) FD.closeFlowDetail();
     });

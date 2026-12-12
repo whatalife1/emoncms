@@ -44,6 +44,12 @@
     })();
     chartsEl.innerHTML = '';
 
+    if (boxKey === 'weather' && typeof window.renderWeatherCombinedGraphSection === 'function') {
+      chartsEl.style.display = '';
+      window.renderWeatherCombinedGraphSection(chartsEl);
+      return;
+    }
+
     // Universal Analytics & Report Engine for configured analytics boxes (skip weather)!
     if (typeof window.renderBoxDetailAnalyticsSection === 'function' &&
         (!window.FX || !window.FX.BOX_ANALYTICS_CONFIG || window.FX.BOX_ANALYTICS_CONFIG[boxKey])) {

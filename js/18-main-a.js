@@ -69,6 +69,9 @@ async function updateMainPredicted() {
 // Intercept the poll function
 const _origPoll = poll;
 poll = async function() {
-  await _origPoll();
-  await updateMainPredicted();
+  try {
+    await _origPoll();
+  } finally {
+    await updateMainPredicted();
+  }
 };

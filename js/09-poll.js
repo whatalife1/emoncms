@@ -485,8 +485,8 @@ async function poll() {
         const isAccumulator = f.name.toLowerCase().includes('today') || f.name.toLowerCase().includes('total');
         
         if (!isAccumulator) {
-          if (f.name === 'Inverter Priority' || f.id === '547151') {
-            // NEVER zero out inverter priority mode setting
+          if (f.name === 'Inverter Priority' || f.id === '547151' || ['temp1a', 'humidity1a', 'aqi'].includes(f.name)) {
+            // NEVER zero out inverter priority or 10-min weather cloud feeds
           } else if (STALE_EXEMPT.has(f.name)) {
             const TEN_MINS_MS = 10 * 60 * 1000;
             if (age > TEN_MINS_MS) {

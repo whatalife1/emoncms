@@ -29,6 +29,7 @@ function _pointsToBars(pts, nav, feedKey) {
     feedKey === 'battery' ||
     feedKey === 'batv' ||
     feedKey === 'soc' ||
+    feedKey === 'wxaqi' ||
     (feedKey.startsWith('bat2') && feedKey !== 'bat2power')
   );
 

@@ -467,6 +467,19 @@ function renderResults(results) {
       </div></div>`;
     }
 
+    if (gn && gn.includes('temp1a') && gn.includes('aqi')) {
+      const wt = byName.get('temp1a');
+      const wh = byName.get('humidity1a');
+      const wa = byName.get('aqi');
+      const aqiV = wa?.value;
+      const aqiClr = aqiV == null ? 'var(--text-muted)' : (aqiV <= 50 ? '#4ade80' : aqiV <= 100 ? '#facc15' : aqiV <= 150 ? '#fb923c' : aqiV <= 200 ? '#f87171' : aqiV <= 300 ? '#c084fc' : '#ef4444');
+      return `<div class="card card-env" style="border-left:3px solid #0ea5e9"><div class="linked-values" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="linked-value"><span>Weather Temp</span><span class="val-env" style="font-weight:700">${wt?.value != null ? wt.value.toFixed(1) : '--'} °C</span></div>
+        <div class="linked-value"><span>Humidity</span><span class="val-env" style="font-weight:700">${wh?.value != null ? Math.round(wh.value) : '--'} %</span></div>
+        <div class="linked-value"><span>AQI</span><span style="font-weight:800;color:${aqiClr}">${aqiV != null ? Math.round(aqiV) : '--'}</span></div>
+      </div></div>`;
+    }
+
     if (primary.name === 'Temperature' || primary.name === 'Humidity' || primary.name === 'Temperature 2' || primary.name === 'Humidity 2') {
       const isTwo = primary.name.includes('2');
       const baseName = isTwo ? 'Temperature 2' : 'Temperature';

@@ -38,6 +38,8 @@
       solar: {
         title: 'Solar Generation',
         feedId: '499380',
+        loadFeedId: '499388',
+        loadColor: '#4ade80',
         voltFeedId: '499381',
         color: '#f59e0b',
         unit: 'W',

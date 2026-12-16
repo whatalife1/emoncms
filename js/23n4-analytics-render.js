@@ -383,6 +383,7 @@
     // ── 2. Non-battery day view ──
     const ptsData = cache.ptsData;
     const ptsAux  = cache.ptsAux;
+    const ptsLoad = cache.ptsLoad || [];
     const ptsF1   = cache.ptsF1;
     const ptsF2   = cache.ptsF2;
     const dailyMap = cache.dailyMap || {};
@@ -529,6 +530,188 @@
 
           gctx.fillStyle = '#c084fc';
           gctx.fillText(line2, boxX + 8, boxY + 18);
+          gctx.restore();
+        }
+      } else if (cfg.isSolar && ptsLoad.length > 0) {
+        const n = Math.max(ptsData.length, ptsLoad.length);
+        if (n < 2) return;
+
+        const showS = state.showSolar !== false;
+        const showL = state.includeLoad !== false;
+        const loadColor = cfg.loadColor || '#4ade80';
+
+        const allVals = [];
+        if (showS) ptsData.forEach(function (p) { if (p && p[1] != null) allVals.push(p[1]); });
+        if (showL) ptsLoad.forEach(function (p) { if (p && p[1] != null) allVals.push(p[1]); });
+        const maxW = Math.max(500, (allVals.length ? Math.max.apply(null, allVals) : 500) * 1.15);
+
+        const mapX = function (idx) { return mapXCoord(PL + (idx / (n - 1)) * cW); };
+        const mapY = function (val) { return PT + cH - (Math.max(0, val) / maxW) * cH; };
+
+        gctx.fillStyle = '#71717a';
+        gctx.font = '9px system-ui';
+        gctx.textAlign = 'right';
+        for (let g = 0; g <= 4; g++) {
+          const val = (g / 4) * maxW;
+          const y = PT + cH - (g / 4) * cH;
+          gctx.fillText(Math.round(val) + 'W', PL - 5, y + 3);
+          gctx.strokeStyle = 'rgba(255,255,255,0.06)';
+          gctx.beginPath(); gctx.moveTo(PL, y); gctx.lineTo(PL + cW, y); gctx.stroke();
+        }
+
+        gctx.save();
+        gctx.beginPath(); gctx.rect(PL, PT, cW, cH); gctx.clip();
+
+        if (showL) {
+          const gradL = gctx.createLinearGradient(0, PT, 0, PT + cH);
+          gradL.addColorStop(0, 'rgba(74, 222, 128, 0.22)');
+          gradL.addColorStop(1, 'rgba(74, 222, 128, 0.0)');
+          gctx.beginPath();
+          gctx.moveTo(mapX(0), PT + cH);
+          ptsLoad.forEach(function (p, idx) { gctx.lineTo(mapX(idx), mapY(p[1] || 0)); });
+          gctx.lineTo(mapX(ptsLoad.length - 1), PT + cH);
+          gctx.closePath();
+          gctx.fillStyle = gradL; gctx.fill();
+
+          gctx.beginPath();
+          ptsLoad.forEach(function (p, idx) {
+            if (idx === 0) gctx.moveTo(mapX(0), mapY(p[1] || 0));
+            else gctx.lineTo(mapX(idx), mapY(p[1] || 0));
+          });
+          gctx.strokeStyle = loadColor; gctx.lineWidth = 2.0; gctx.stroke();
+        }
+
+        if (showS) {
+          const gradS = gctx.createLinearGradient(0, PT, 0, PT + cH);
+          gradS.addColorStop(0, titleColor + '44');
+          gradS.addColorStop(1, titleColor + '00');
+          gctx.beginPath();
+          gctx.moveTo(mapX(0), PT + cH);
+          ptsData.forEach(function (p, idx) { gctx.lineTo(mapX(idx), mapY(p[1] || 0)); });
+          gctx.lineTo(mapX(ptsData.length - 1), PT + cH);
+          gctx.closePath();
+          gctx.fillStyle = gradS; gctx.fill();
+
+          gctx.beginPath();
+          ptsData.forEach(function (p, idx) {
+            if (idx === 0) gctx.moveTo(mapX(0), mapY(p[1] || 0));
+            else gctx.lineTo(mapX(idx), mapY(p[1] || 0));
+          });
+          gctx.strokeStyle = titleColor; gctx.lineWidth = 2.2; gctx.stroke();
+
+          if (!showL && ptsData.length > 1) {
+            let cumWh = 0;
+            const cumArr = ptsData.map(function (p) {
+              cumWh += (p[1] != null ? Math.max(0, p[1]) : 0) * (120 / 3600);
+              return cumWh / 1000;
+            });
+            const maxCum = Math.max(0.1, cumArr[cumArr.length - 1] * 1.15);
+            gctx.beginPath();
+            gctx.setLineDash([4, 4]);
+            gctx.strokeStyle = '#38bdf8';
+            gctx.lineWidth = 1.8;
+            cumArr.forEach(function (kwh, idx) {
+              const x = mapX(idx);
+              const y = PT + cH - (kwh / maxCum) * cH;
+              if (idx === 0) gctx.moveTo(x, y); else gctx.lineTo(x, y);
+            });
+            gctx.stroke();
+            gctx.setLineDash([]);
+          }
+        }
+
+        gctx.restore();
+
+        gctx.font = 'bold 9.5px system-ui';
+        gctx.textAlign = 'right';
+        if (showS) { gctx.fillStyle = titleColor; gctx.fillText('● Solar', rect.width - PR - (showL ? 68 : 0), 12); }
+        if (showL) { gctx.fillStyle = loadColor;  gctx.fillText('● Tot Load', rect.width - PR, 12); }
+
+        gctx.fillStyle = '#a1a1aa';
+        gctx.font = '9.5px system-ui';
+        gctx.textAlign = 'center';
+        const labelIntervals = Math.max(4, Math.floor(cW / 45));
+        const step = Math.max(1, Math.ceil(n / (labelIntervals * state.zoom)));
+        for (let i = 0; i < n; i += step) {
+          const p = ptsData[i] || ptsLoad[i];
+          if (!p) continue;
+          const lx = mapX(i);
+          if (lx > PL - 10 && lx < rect.width - PR) {
+            const ts = p[0] < 2e9 ? p[0] * 1000 : p[0];
+            const pkt = (typeof getKarachiDate === 'function')
+              ? getKarachiDate(ts) : { hour: 0 };
+            const ampm = pkt.hour >= 12 ? 'pm' : 'am';
+            const hh = pkt.hour % 12 || 12;
+            const isPkt = (new Date().getTimezoneOffset() === -300);
+            const mm = isPkt ? new Date(ts).getMinutes() : new Date(ts + 18000000).getUTCMinutes();
+            const timeLabel = mm > 0 ? `${hh}:${String(mm).padStart(2, '0')}${ampm}` : `${hh}${ampm}`;
+            gctx.fillText(timeLabel, lx, PT + cH + 16);
+          }
+        }
+
+        if (state.scrubIdx != null && state.scrubIdx >= 0 && state.scrubIdx < n) {
+          const sx = mapX(state.scrubIdx);
+          const sv = ptsData[state.scrubIdx] ? (ptsData[state.scrubIdx][1] || 0) : 0;
+          const lv = ptsLoad[state.scrubIdx] ? (ptsLoad[state.scrubIdx][1] || 0) : 0;
+          const topY = Math.min(showS ? mapY(sv) : PT + cH, showL ? mapY(lv) : PT + cH);
+
+          gctx.save();
+          gctx.beginPath();
+          gctx.setLineDash([3, 3]);
+          gctx.strokeStyle = 'rgba(255,255,255,0.7)';
+          gctx.lineWidth = 1;
+          gctx.moveTo(sx, PT); gctx.lineTo(sx, PT + cH); gctx.stroke();
+          gctx.setLineDash([]);
+
+          if (showS) {
+            gctx.beginPath(); gctx.arc(sx, mapY(sv), 4, 0, Math.PI * 2);
+            gctx.fillStyle = titleColor; gctx.fill();
+            gctx.strokeStyle = '#fff'; gctx.lineWidth = 1.5; gctx.stroke();
+          }
+          if (showL) {
+            gctx.beginPath(); gctx.arc(sx, mapY(lv), 4, 0, Math.PI * 2);
+            gctx.fillStyle = loadColor; gctx.fill();
+            gctx.strokeStyle = '#fff'; gctx.lineWidth = 1.5; gctx.stroke();
+          }
+
+          let solCumWh = 0, loadCumWh = 0;
+          for (let k = 0; k <= state.scrubIdx; k++) {
+            solCumWh  += (ptsData[k] && ptsData[k][1] != null ? Math.max(0, ptsData[k][1]) : 0) * (120 / 3600);
+            loadCumWh += (ptsLoad[k] && ptsLoad[k][1] != null ? Math.max(0, ptsLoad[k][1]) : 0) * (120 / 3600);
+          }
+
+          const tsArr = ptsData[state.scrubIdx] || ptsLoad[state.scrubIdx];
+          const tsMs = tsArr[0] < 2e9 ? tsArr[0] * 1000 : tsArr[0];
+          const linesToDraw = [
+            { text: formatPktTime(tsMs, 'time'), color: '#f4f4f5', font: 'bold 11px system-ui, -apple-system, sans-serif' }
+          ];
+          if (showS) linesToDraw.push({ text: `☀ Solar: ${Math.round(sv)} W (${(solCumWh / 1000).toFixed(2)} kWh)`, color: titleColor, font: 'bold 10px system-ui, -apple-system, sans-serif' });
+          if (showL) linesToDraw.push({ text: `💡 Load: ${Math.round(lv)} W (${(loadCumWh / 1000).toFixed(2)} kWh)`, color: loadColor, font: 'bold 10px system-ui, -apple-system, sans-serif' });
+
+          let maxTextW = 0;
+          linesToDraw.forEach(function (l) {
+            gctx.font = l.font;
+            const w = gctx.measureText(l.text).width;
+            if (w > maxTextW) maxTextW = w;
+          });
+          const boxW = maxTextW + 16, lineH = 14, boxH = linesToDraw.length * lineH + 10;
+          let boxX = Math.max(PL + 4, Math.min(rect.width - PR - boxW - 4, sx - boxW / 2));
+          let boxY = topY - boxH - 10;
+          if (boxY < PT + 4) boxY = topY + 10;
+          if (boxY + boxH > rect.height - 4) boxY = rect.height - boxH - 4;
+
+          gctx.fillStyle = 'rgba(20, 20, 22, 0.94)';
+          gctx.strokeStyle = '#3f3f46'; gctx.lineWidth = 1;
+          gctx.beginPath();
+          if (typeof gctx.roundRect === 'function') gctx.roundRect(boxX, boxY, boxW, boxH, 6);
+          else gctx.rect(boxX, boxY, boxW, boxH);
+          gctx.fill(); gctx.stroke();
+
+          gctx.textAlign = 'left'; gctx.textBaseline = 'top';
+          linesToDraw.forEach(function (l, i) {
+            gctx.font = l.font; gctx.fillStyle = l.color;
+            gctx.fillText(l.text, boxX + 8, boxY + 5 + i * lineH);
+          });
           gctx.restore();
         }
       } else {
@@ -767,8 +950,15 @@
       const count = entries.length;
       if (count === 0) return;
 
+      const showSolBar  = !cfg.isSolar || state.showSolar !== false;
+      const showLoadBar =  cfg.isSolar && state.includeLoad !== false;
       const maxKwh = Math.max(2, Math.max.apply(null,
-        entries.map(function (e) { return e[1].totalWh / 1000; })) * 1.15);
+        entries.map(function (e) {
+          if (cfg.isSolar) {
+            return Math.max(showSolBar ? e[1].totalWh / 1000 : 0, showLoadBar ? (e[1].loadWh || 0) / 1000 : 0);
+          }
+          return e[1].totalWh / 1000;
+        })) * 1.15);
       const barWidth = Math.max(2, Math.min(24 * state.zoom, (cW / count) * 0.7 * state.zoom));
 
       gctx.fillStyle = '#71717a';
@@ -801,6 +991,26 @@
 
           gctx.fillStyle = '#22d3ee';
           gctx.fillRect(cx - barWidth / 2, totalY, barWidth, f1SplitY - totalY);
+        } else if (cfg.isSolar) {
+          const sK = d.totalWh / 1000;
+          const lK = (d.loadWh || 0) / 1000;
+          if (showSolBar && showLoadBar) {
+            const halfW = Math.max(1.5, barWidth * 0.45);
+            const sY = PT + cH - (sK / maxKwh) * cH;
+            const lY = PT + cH - (lK / maxKwh) * cH;
+            gctx.fillStyle = titleColor;
+            gctx.fillRect(cx - halfW - 0.5, sY, halfW, (PT + cH) - sY);
+            gctx.fillStyle = cfg.loadColor || '#4ade80';
+            gctx.fillRect(cx + 0.5, lY, halfW, (PT + cH) - lY);
+          } else if (showSolBar) {
+            const sY = PT + cH - (sK / maxKwh) * cH;
+            gctx.fillStyle = titleColor;
+            gctx.fillRect(cx - barWidth / 2, sY, barWidth, (PT + cH) - sY);
+          } else if (showLoadBar) {
+            const lY = PT + cH - (lK / maxKwh) * cH;
+            gctx.fillStyle = cfg.loadColor || '#4ade80';
+            gctx.fillRect(cx - barWidth / 2, lY, barWidth, (PT + cH) - lY);
+          }
         } else {
           const dKwh = d.dayWh / 1000;
           const nKwh = d.nightWh / 1000;
@@ -834,6 +1044,12 @@
         gctx.fillStyle = '#c084fc'; gctx.fillText('■ F1', rect.width - PR - 45, 12);
         gctx.fillStyle = '#22d3ee'; gctx.fillText('■ F2', rect.width - PR, 12);
       }
+      if (cfg.isSolar) {
+        gctx.font = 'bold 9.5px system-ui';
+        gctx.textAlign = 'right';
+        if (showSolBar)  { gctx.fillStyle = titleColor; gctx.fillText('■ Solar', rect.width - PR - (showLoadBar ? 52 : 0), 12); }
+        if (showLoadBar) { gctx.fillStyle = cfg.loadColor || '#4ade80'; gctx.fillText('■ Load', rect.width - PR, 12); }
+      }
 
       gctx.fillStyle = '#a1a1aa';
       gctx.font = '9px system-ui';
@@ -861,8 +1077,10 @@
         const line2 = cfg.isFridges
           ? ('F1: ' + (d.f1Wh / 1000).toFixed(1) + 'k · F2: ' +
              (d.f2Wh / 1000).toFixed(1) + 'k (' + tK.toFixed(1) + 'k)')
-          : ('Total: ' + tK.toFixed(1) + ' kWh (PKR ' +
-             Math.round(tK * rate).toLocaleString() + ')');
+          : (cfg.isSolar
+              ? ('☀ ' + tK.toFixed(1) + ' kWh · 💡 ' + ((d.loadWh || 0) / 1000).toFixed(1) + ' kWh')
+              : ('Total: ' + tK.toFixed(1) + ' kWh (PKR ' +
+                 Math.round(tK * rate).toLocaleString() + ')'));
 
         gctx.font = 'bold 10px system-ui, -apple-system, sans-serif';
         const boxW = Math.max(gctx.measureText(line1).width,

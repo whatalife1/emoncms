@@ -159,12 +159,15 @@
     // ── Standard non-battery compute ──
     const ptsData = cache.ptsData;
     const ptsAux  = cache.ptsAux;
+    const ptsLoad = cache.ptsLoad || [];
     const ptsF1   = cache.ptsF1;
     const ptsF2   = cache.ptsF2;
     const outageSummary = cache.outageSummary;
 
     let peakVal = 0, avgVal = 0, dayKwh = 0, dayAvgW = 0;
     let nightKwh = 0, nightAvgW = 0, totalKwh = 0;
+    let loadPeak = 0, loadAvg = 0, loadDayKwh = 0, loadDayAvgW = 0;
+    let loadNightKwh = 0, loadNightAvgW = 0, loadTotalKwh = 0;
     let f1Peak = 0, f1Avg = 0, f1DayKwh = 0, f1NightKwh = 0, f1TotalKwh = 0;
     let f2Peak = 0, f2Avg = 0, f2DayKwh = 0, f2NightKwh = 0, f2TotalKwh = 0;
     let outageMinutes = 0, outageCount = 0;
@@ -207,6 +210,34 @@
       dayKwh     = (daySum   * stepHours) / 1000;
       nightKwh   = (nightSum * stepHours) / 1000;
       totalKwh   = dayKwh + nightKwh;
+
+      if (cfg.isSolar && ptsLoad.length) {
+        let lSum = 0, lActive = 0, lDaySum = 0, lDayAct = 0, lNightSum = 0, lNightAct = 0;
+        ptsLoad.forEach(function (p) {
+          if (!p || p[1] == null) return;
+          const v = Math.max(0, p[1]);
+          const ts = p[0] < 2e9 ? p[0] * 1000 : p[0];
+          if (v > loadPeak) loadPeak = v;
+          lSum += v;
+          if (v > 10) lActive++;
+          const pkt = (typeof getKarachiDate === 'function')
+            ? getKarachiDate(ts)
+            : { hour: new Date(ts + 18000000).getUTCHours() };
+          if (pkt.hour >= dayStart && pkt.hour < dayEnd) {
+            lDaySum += v;
+            if (v > 10) lDayAct++;
+          } else {
+            lNightSum += v;
+            if (v > 10) lNightAct++;
+          }
+        });
+        loadAvg       = lActive   > 0 ? Math.round(lSum / lActive)        : 0;
+        loadDayAvgW   = lDayAct   > 0 ? Math.round(lDaySum / lDayAct)     : 0;
+        loadNightAvgW = lNightAct > 0 ? Math.round(lNightSum / lNightAct) : 0;
+        loadDayKwh    = (lDaySum   * stepHours) / 1000;
+        loadNightKwh  = (lNightSum * stepHours) / 1000;
+        loadTotalKwh  = loadDayKwh + loadNightKwh;
+      }
 
       if (cfg.isFridges) {
         let s1 = 0, c1 = 0, ds1 = 0, ns1 = 0;
@@ -255,10 +286,16 @@
         });
       }
     } else {
-      const mapF1 = new Map(ptsF1);
-      const mapF2 = new Map(ptsF2);
+      const mapF1   = new Map(ptsF1);
+      const mapF2   = new Map(ptsF2);
+      const mapLoad = (cfg.isSolar && ptsLoad.length) ? new Map(ptsLoad) : null;
+      const mapSol  = new Map(ptsData);
+      const loopPts = mapLoad
+        ? Array.from(new Set([...mapSol.keys(), ...mapLoad.keys()])).sort(function (a, b) { return a - b; })
+            .map(function (ts) { return [ts, mapSol.get(ts) != null ? mapSol.get(ts) : 0]; })
+        : ptsData;
 
-      ptsData.forEach(function (p) {
+      loopPts.forEach(function (p) {
         const ts = p[0];
         const v  = p[1];
         if (v == null || v < 0) return;
@@ -285,11 +322,24 @@
           : cYr + '-' + String(cMo).padStart(2, '0') + '-' + String(cDy).padStart(2, '0');
 
         if (!dailyMap[dKey]) dailyMap[dKey] = {
-          totalWh: 0, dayWh: 0, nightWh: 0, f1Wh: 0, f2Wh: 0,
+          totalWh: 0, dayWh: 0, nightWh: 0, f1Wh: 0, f2Wh: 0, loadWh: 0, loadDayWh: 0, loadNightWh: 0,
           dLabel: state.tab === 'year' ? MONTH_SHORT[cMo - 1] : (cDy + '/' + cMo)
         };
         dailyMap[dKey].totalWh += v;
         totalKwh += v / 1000;
+
+        if (mapLoad) {
+          const lv = Math.max(0, mapLoad.get(ts) || 0);
+          dailyMap[dKey].loadWh += lv;
+          loadTotalKwh += lv / 1000;
+          if (pkt.hour >= dayStart && pkt.hour < dayEnd) {
+            dailyMap[dKey].loadDayWh += lv;
+            loadDayKwh += lv / 1000;
+          } else {
+            dailyMap[dKey].loadNightWh += lv;
+            loadNightKwh += lv / 1000;
+          }
+        }
 
         if (cfg.isFridges) {
           dailyMap[dKey].f1Wh += (mapF1.get(ts) || 0);
@@ -330,6 +380,27 @@
         fmtEnergy(f1DayKwh) + ' + F2 ' + fmtEnergy(f2DayKwh) + ' = ' + fmtEnergy(dayKwh) + '</span>' +
         '<span style="color:#c084fc; font-weight:800;">🌙 Night: F1 ' +
         fmtEnergy(f1NightKwh) + ' + F2 ' + fmtEnergy(f2NightKwh) + ' = ' + fmtEnergy(nightKwh) + '</span>';
+    } else if (cfg.isSolar && ptsLoad.length) {
+      const daysCount = Math.max(1, Object.keys(dailyMap).length);
+      if (isDayMode) {
+        statLine1 =
+          '<span>' +
+            '<span style="color:#f59e0b; font-weight:800;">☀ Solar: Peak ' + Math.round(peakVal).toLocaleString() + 'W &bull; Avg ' + avgVal + 'W</span> &nbsp;|&nbsp; ' +
+            '<span style="color:#4ade80; font-weight:800;">💡 Load: Peak ' + Math.round(loadPeak).toLocaleString() + 'W &bull; Avg ' + loadAvg + 'W</span>' +
+          '</span>';
+        statLine2 =
+          '<span style="color:var(--accent-solar); font-weight:800;">☀ Gen: ' + fmtEnergy(totalKwh) + ' (' + fmtPkr(totalKwh * rate) + ')</span>' +
+          '<span style="color:#4ade80; font-weight:800;">💡 Load: ' + fmtEnergy(loadTotalKwh) + ' (Day ' + fmtEnergy(loadDayKwh) + ' · Night ' + fmtEnergy(loadNightKwh) + ')</span>';
+      } else {
+        statLine1 =
+          '<span>' +
+            '<span style="color:#f59e0b; font-weight:800;">☀ Solar: ' + totalKwh.toFixed(1) + ' kWh (Avg ' + (totalKwh / daysCount).toFixed(1) + '/d)</span> &nbsp;|&nbsp; ' +
+            '<span style="color:#4ade80; font-weight:800;">💡 Load: ' + loadTotalKwh.toFixed(1) + ' kWh (Avg ' + (loadTotalKwh / daysCount).toFixed(1) + '/d)</span>' +
+          '</span>';
+        statLine2 =
+          '<span style="color:var(--accent-solar); font-weight:800;">Saved: ' + fmtPkr(totalKwh * rate) + '</span>' +
+          '<span style="color:#4ade80; font-weight:800;">Load Day: ' + loadDayKwh.toFixed(1) + ' kWh · Night: ' + loadNightKwh.toFixed(1) + ' kWh</span>';
+      }
     } else if (cfg.isPower) {
       const peakColor = peakVal > 1500 ? '#ef4444' : titleColor;
       const outStr = outageCount > 0
@@ -433,7 +504,7 @@
       outageMinutes, outageCount, isDayMode, dailyMap, ptsData,
       f1Peak, f1Avg, f1DayKwh, f1NightKwh, f1TotalKwh,
       f2Peak, f2Avg, f2DayKwh, f2NightKwh, f2TotalKwh,
-      ptsF1, ptsF2
+      ptsF1, ptsF2, ptsLoad, loadTotalKwh, loadDayKwh, loadNightKwh
     });
 
     FXA.redrawGraph(ctx);
@@ -492,6 +563,10 @@
       if (!cfg.hideNight) {
         txt += '  • Night (Overnight): ' + nightKwh.toFixed(2) + ' kWh (' + nightPct +
                '%)  (PKR ' + Math.round(nightKwh * rate).toLocaleString() + ')\n';
+      }
+      if (cfg.isSolar && data.loadTotalKwh != null) {
+        txt += '  • Tot Load Total : ' + data.loadTotalKwh.toFixed(2) +
+               ' kWh (Day: ' + (data.loadDayKwh || 0).toFixed(2) + 'k, Night: ' + (data.loadNightKwh || 0).toFixed(2) + 'k)\n';
       }
       if (boxKey === 'grid') {
         txt += '  • Outages/Breaks : ' + fmtDuration(outageMinutes) +
@@ -605,6 +680,7 @@
           '<span>Total: <b style="color:var(--text-main);">' + totalKwh.toFixed(1) + ' kWh</b></span>' +
           (dayKwh > 0 ? '<span>Day: <b style="color:var(--accent-solar);">' + dayKwh.toFixed(1) + ' kWh</b></span>' : '') +
           (nightKwh > 0 ? '<span>Night: <b style="color:#c084fc;">' + nightKwh.toFixed(1) + ' kWh (' + nightPct + '%)</b></span>' : '') +
+          (cfg.isSolar && data.loadTotalKwh != null ? '<span>💡 Load: <b style="color:#4ade80;">' + data.loadTotalKwh.toFixed(1) + ' kWh</b></span>' : '') +
           (boxKey === 'grid'
             ? '<span>Outages: <b style="color:#ef4444;">' + fmtDuration(outageMinutes) + ' (' + outageCount + 'x)</b></span>'
             : '') +

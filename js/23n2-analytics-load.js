@@ -175,13 +175,14 @@
       }
 
       // ── Standard non-battery feeds ──
-      let ptsData = [], ptsAux = [], ptsF1 = [], ptsF2 = [], outageSummary = null;
+      let ptsData = [], ptsAux = [], ptsLoad = [], ptsF1 = [], ptsF2 = [], outageSummary = null;
       let smartFridge2 = null;
       let smartHaier = null;
 
       if (isDayMode) {
         const tasks = [ _gFetch(cfg.feedId, startMs, endMs, 120) ];
         if (cfg.secondFeedId)      tasks.push(_gFetch(cfg.secondFeedId, startMs, endMs, 120));
+        else if (cfg.loadFeedId)   tasks.push(_gFetch(cfg.loadFeedId,   startMs, endMs, 120));
         else if (cfg.voltFeedId)   tasks.push(_gFetch(cfg.voltFeedId,   startMs, endMs, 120));
         else if (cfg.humFeedId)    tasks.push(_gFetch(cfg.humFeedId,    startMs, endMs, 120));
         else if (cfg.disFeedId)    tasks.push(_gFetch(cfg.disFeedId,    startMs, endMs, 120));
@@ -207,6 +208,28 @@
         const res = await Promise.all(tasks);
         ptsData = res[0] || [];
         ptsAux  = res[1] || [];
+
+        if (cfg.isSolar && cfg.loadFeedId) {
+          const resMs = 120 * 1000;
+          const bucketSolar = new Map();
+          const bucketLoad  = new Map();
+          (ptsData || []).forEach(function (p) {
+            if (!p || p[1] == null) return;
+            const tsMs = p[0] < 2e9 ? p[0] * 1000 : p[0];
+            const bIdx = Math.floor((tsMs - startMs) / resMs);
+            if (bIdx >= 0) bucketSolar.set(startMs + bIdx * resMs, p[1]);
+          });
+          (ptsAux || []).forEach(function (p) {
+            if (!p || p[1] == null) return;
+            const tsMs = p[0] < 2e9 ? p[0] * 1000 : p[0];
+            const bIdx = Math.floor((tsMs - startMs) / resMs);
+            if (bIdx >= 0) bucketLoad.set(startMs + bIdx * resMs, p[1]);
+          });
+          const allTs = Array.from(new Set([...bucketSolar.keys(), ...bucketLoad.keys()])).sort(function (a, b) { return a - b; });
+          ptsData = allTs.map(function (ts) { return [ts, bucketSolar.has(ts) ? bucketSolar.get(ts) : 0]; });
+          ptsLoad = allTs.map(function (ts) { return [ts, bucketLoad.has(ts)  ? bucketLoad.get(ts)  : 0]; });
+          ptsAux  = [];
+        }
 
         const navObj = {
           startMs: startMs,
@@ -245,14 +268,16 @@
         }
       } else {
         const tasks = [ fetchWithCache(cfg.feedId, startMs, endMs) ];
-        if (cfg.secondFeedId) tasks.push(fetchWithCache(cfg.secondFeedId, startMs, endMs));
+        if (cfg.secondFeedId)    tasks.push(fetchWithCache(cfg.secondFeedId, startMs, endMs));
+        else if (cfg.loadFeedId) tasks.push(fetchWithCache(cfg.loadFeedId,   startMs, endMs));
         if (boxKey === 'grid' && typeof fetchAcBreakdown === 'function') {
           tasks.push(fetchAcBreakdown(startMs, endMs));
         }
 
         const res = await Promise.all(tasks);
-        const raw1 = res[0] || {};
-        const raw2 = cfg.secondFeedId ? (res[1] || {}) : {};
+        const raw1    = res[0] || {};
+        const raw2    = cfg.secondFeedId ? (res[1] || {}) : {};
+        const rawLoad = cfg.loadFeedId   ? (res[1] || {}) : {};
         if (boxKey === 'grid') outageSummary = res[res.length - 1];
 
         const combinedMap = {};
@@ -266,6 +291,11 @@
         ptsData = Object.entries(combinedMap).map(function (kv) {
           return [parseInt(kv[0], 10), kv[1]];
         });
+        if (cfg.loadFeedId) {
+          ptsLoad = Object.entries(rawLoad).map(function (kv) {
+            return [parseInt(kv[0], 10), parseFloat(kv[1]) || 0];
+          });
+        }
         ptsF1 = Object.entries(raw1).map(function (kv) {
           return [parseInt(kv[0], 10), parseFloat(kv[1]) || 0];
         });
@@ -276,17 +306,22 @@
 
       ptsData.sort(function (a, b) { return a[0] - b[0]; });
       ptsAux .sort(function (a, b) { return a[0] - b[0]; });
+      ptsLoad.sort(function (a, b) { return a[0] - b[0]; });
       ptsF1  .sort(function (a, b) { return a[0] - b[0]; });
       ptsF2  .sort(function (a, b) { return a[0] - b[0]; });
 
       state.cachedData = {
         startMs, endMs, periodLabel, periodSub, isDayMode,
-        ptsData, ptsAux, ptsF1, ptsF2, outageSummary, rate,
+        ptsData, ptsAux, ptsLoad, ptsF1, ptsF2, outageSummary, rate,
         smartFridge2, smartHaier,
         dailyMap: {}
       };
 
-      if (dom.batTogglesWrap) dom.batTogglesWrap.style.display = 'none';
+      if (cfg.isSolar && typeof FXA.renderSolarTogglesBar === 'function') {
+        FXA.renderSolarTogglesBar(ctx);
+      } else if (dom.batTogglesWrap) {
+        dom.batTogglesWrap.style.display = 'none';
+      }
       FXA.computeAndRenderBoxAnalytics(ctx);
 
     } catch (err) {

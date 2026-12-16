@@ -25,8 +25,10 @@
       dom.viewReportBtn.style.borderColor = 'var(--border)';
       dom.viewReportBtn.style.color = 'var(--text-muted)';
       dom.graphWrap.style.display = 'flex';
-      if (dom.batTogglesWrap && ctx.isBattery &&
-          (ctx.state.tab === 'today' || ctx.state.tab === 'day')) {
+      if (dom.batTogglesWrap && (
+          (ctx.isBattery && (ctx.state.tab === 'today' || ctx.state.tab === 'day')) ||
+          ctx.cfg.isSolar
+      )) {
         dom.batTogglesWrap.style.display = 'flex';
       }
       dom.reportWrap.style.display = 'none';
@@ -104,7 +106,7 @@
           <div id="fd-ba-loading" style="position:absolute; font-size:12px; color:var(--text-muted); font-weight:600; background:var(--bg-panel); padding:4px 10px; border-radius:6px; pointer-events:none; z-index:10; display:none;">Loading ${cfg.title} data…</div>
         </div>
 
-        <div id="fd-ba-battery-toggles" style="${isBattery ? 'display:flex;' : 'display:none;'} gap:6px; align-items:center; justify-content:center; flex-wrap:wrap; margin-top:2px;"></div>
+        <div id="fd-ba-battery-toggles" style="${(isBattery || cfg.isSolar) ? 'display:flex;' : 'display:none;'} gap:6px; align-items:center; justify-content:center; flex-wrap:wrap; margin-top:2px;"></div>
 
         <div id="fd-ba-report-wrap" style="display:none; background:var(--bg-panel); border:1px solid var(--border); border-radius:10px; padding:12px; overflow-x:auto;">
           <div id="fd-ba-report-content"></div>
@@ -141,6 +143,13 @@
       monthOffset:     0,
       yearOffset:      0,
       fridgeFilter:    'both',
+      showSolar:       true,
+      includeLoad:     (function () {
+        try {
+          const v = localStorage.getItem('flowSolarIncludeLoad');
+          return v !== null ? (v === 'true') : true;
+        } catch (e) { return true; }
+      })(),
       showSessions:    window.graphBatteryShowSessions !== false,
       includeVoltage:  window.graphBatteryIncludeVoltage === true,
       includePower:    window.graphBatteryIncludePower === true,

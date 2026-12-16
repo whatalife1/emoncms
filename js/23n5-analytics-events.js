@@ -342,8 +342,52 @@
     };
   }
 
+  // ─── Solar + Load toggles bar ───────────────────────────────────────
+  function renderSolarTogglesBar(ctx) {
+    const dom = ctx.dom;
+    const state = ctx.state;
+    const wrap = dom.batTogglesWrap;
+    if (!wrap) return;
+    if (!ctx.cfg.isSolar || state.view === 'report') {
+      wrap.style.display = 'none';
+      return;
+    }
+    wrap.style.display = 'flex';
+
+    const solOn  = state.showSolar !== false;
+    const loadOn = state.includeLoad !== false;
+    const solClr  = '#f59e0b';
+    const loadClr = ctx.cfg.loadColor || '#4ade80';
+
+    wrap.innerHTML =
+      '<button id="fd-sol-btn-solar" class="fd-btn" style="padding:4px 12px; border-radius:20px; font-size:11px; font-weight:800; cursor:pointer; border:1.5px solid ' + solClr + '; background:' + (solOn ? 'rgba(245,158,11,0.2)' : 'transparent') + '; color:' + (solOn ? solClr : 'var(--text-muted)') + '; opacity:' + (solOn ? '1' : '0.5') + ';">' +
+        (solOn ? '☀ Solar: ON' : '☀ Solar: OFF') +
+      '</button>' +
+      '<button id="fd-sol-btn-load" class="fd-btn" style="padding:4px 12px; border-radius:20px; font-size:11px; font-weight:800; cursor:pointer; border:1.5px solid ' + loadClr + '; background:' + (loadOn ? 'rgba(74,222,128,0.2)' : 'transparent') + '; color:' + (loadOn ? loadClr : 'var(--text-muted)') + '; opacity:' + (loadOn ? '1' : '0.5') + ';">' +
+        (loadOn ? '💡 Tot Load: ON' : '💡 + Tot Load') +
+      '</button>';
+
+    const btnSol  = document.getElementById('fd-sol-btn-solar');
+    const btnLoad = document.getElementById('fd-sol-btn-load');
+
+    if (btnSol) btnSol.onclick = function () {
+      if (state.showSolar && !state.includeLoad) return;
+      state.showSolar = !state.showSolar;
+      renderSolarTogglesBar(ctx);
+      FXA.redrawGraph(ctx);
+    };
+    if (btnLoad) btnLoad.onclick = function () {
+      if (state.includeLoad && !state.showSolar) return;
+      state.includeLoad = !state.includeLoad;
+      try { localStorage.setItem('flowSolarIncludeLoad', state.includeLoad ? 'true' : 'false'); } catch (e) {}
+      renderSolarTogglesBar(ctx);
+      FXA.redrawGraph(ctx);
+    };
+  }
+
   FXA.wireBasicEvents         = wireBasicEvents;
   FXA.renderBatteryTogglesBar = renderBatteryTogglesBar;
+  FXA.renderSolarTogglesBar   = renderSolarTogglesBar;
   FXA.setupCanvasEvents       = setupCanvasEvents;
   FXA.setupExportHandlers     = setupExportHandlers;
 })();
